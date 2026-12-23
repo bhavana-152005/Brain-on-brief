@@ -164,7 +164,7 @@ async def google_callback(request: Request):
             data=urllib.parse.urlencode({
                 "code": code,
                 "client_id": os.environ["GOOGLE_CLIENT_ID"],
-                "client_secret": os.environ["GOOGLE_CLIENT_SECRET"],
+                "client_secret": os.environ["GOOGLE_CLIENT_SECRET"].strip(),
                 "redirect_uri": os.environ["GOOGLE_REDIRECT_URI"],
                 "grant_type": "authorization_code",
             }).encode("utf-8"),
@@ -178,6 +178,17 @@ async def google_callback(request: Request):
             raise ValueError("Google did not return an ID token.")
         claims = core.verify_google_id_token(id_token, pending["nonce"])
         session = core.create_user_session(core.create_google_user(claims))
+    except urllib.error.HTTPError as error:
+        try:
+            reason = json.loads(error.read().decode("utf-8")).get("error", "unknown")
+        except (OSError, ValueError, AttributeError):
+            reason = "unknown"
+        logger.error("Google token exchange failed: HTTP %s, %s", error.code, reason)
+        if error.code == 401 or reason == "invalid_client":
+            detail = "Google rejected this app's credentials. The site owner needs to check GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET."
+        else:
+            detail = "Google sign-in could not be completed. Please try again."
+        raise HTTPException(status_code=502, detail=detail) from error
     except (OSError, ValueError, RuntimeError, urllib.error.URLError, json.JSONDecodeError) as error:
         logger.exception("Google sign-in failed")
         raise HTTPException(status_code=502, detail=f"Google sign-in failed: {error}") from error

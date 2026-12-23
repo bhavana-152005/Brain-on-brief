@@ -3,7 +3,10 @@ import io
 import os
 import sys
 import tempfile
+import time
 import unittest
+import urllib.error
+import urllib.parse
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -327,6 +330,28 @@ class ApiTests(unittest.TestCase):
             login = self.client.post("/api/auth/login", json={"access_token": "demo-secret"})
             self.assertEqual(login.status_code, 200)
             self.assertEqual(self.client.get("/api/tasks").status_code, 200)
+
+    def test_google_callback_trims_secret_and_explains_rejected_credentials(self):
+        environment = {
+            "GOOGLE_CLIENT_ID": "client-id",
+            "GOOGLE_CLIENT_SECRET": " client-secret\n",
+            "GOOGLE_REDIRECT_URI": "https://bob.example/api/auth/callback",
+        }
+        rejected = urllib.error.HTTPError(
+            "https://oauth2.googleapis.com/token", 401, "Unauthorized", {}, io.BytesIO(b'{"error": "invalid_client"}'),
+        )
+        core.OAUTH_STATES["state-1"] = {"nonce": "nonce", "expires_at": time.time() + 60}
+        with patch.dict(os.environ, environment), patch(
+            "api.urllib.request.urlopen", side_effect=rejected
+        ) as urlopen:
+            response = self.client.get(
+                "/api/auth/callback?state=state-1&code=code-1", headers={"Cookie": "sb_oauth_state=state-1"},
+            )
+        sent = urllib.parse.parse_qs(urlopen.call_args.args[0].data.decode("utf-8"))
+        self.assertEqual(sent["client_secret"], ["client-secret"])
+        self.assertEqual(response.status_code, 502)
+        self.assertIn("GOOGLE_CLIENT_SECRET", response.json()["error"])
+        self.assertNotIn("client-secret", response.text)
 
     def test_login_lockout_returns_retry_after(self):
         with patch.dict(os.environ, {"SECONDBRAIN_ACCESS_TOKEN": "demo-secret"}):
