@@ -4,3 +4,8 @@ data/
 .env.*
 !.env.example
 .neon
+*.py[cod]
+*.pem
+vapid_public.txt
+.venv/
+venv/

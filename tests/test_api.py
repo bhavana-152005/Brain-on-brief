@@ -1,6 +1,7 @@
 import base64
 import io
 import os
+import sys
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -11,6 +12,8 @@ from fastapi.testclient import TestClient
 from langchain_core.embeddings import Embeddings
 from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableLambda
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "backend"))
 
 import api
 import server as core

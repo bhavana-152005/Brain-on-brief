@@ -24,7 +24,8 @@ from pathlib import Path
 from uuid import uuid4
 
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent.parent
+FRONTEND_DIR = ROOT / "frontend"
 DATA_DIR = ROOT / "data"
 NOTES_FILE = DATA_DIR / "notes.json"
 TASKS_FILE = DATA_DIR / "tasks.json"
@@ -1488,8 +1489,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(404)
             return
         relative, content_type = static_entry
-        requested = (ROOT / relative).resolve()
-        if ROOT not in requested.parents:
+        requested = (FRONTEND_DIR / relative).resolve()
+        if FRONTEND_DIR not in requested.parents:
             self.send_error(404)
             return
         try:

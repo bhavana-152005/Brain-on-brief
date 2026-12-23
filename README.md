@@ -2,13 +2,25 @@
 
 BOB (Brain On Brief) is a personal productivity and knowledge assistant demo. It turns captured thoughts into tasks, app-linked subtasks, notes, due dates, priorities, and reminders. It includes a Knowledge chat, personal/workspace task domains, profile settings, and a dark animated interface. The frontend is served by a FastAPI application; Knowledge chat uses LangChain with Chroma vector retrieval and an OpenAI-compatible chat model when configured.
 
+## Project layout
+
+```text
+backend/    FastAPI app (api.py) and core logic (server.py)
+frontend/   index.html, app.js, styles.css, PWA files, and assets/
+tests/      API tests
+scripts/    VAPID key generator
+data/       Local JSON storage and keys (created at runtime, never committed)
+```
+
+Run the tests with `python -m unittest discover -s tests` (requires `httpx`).
+
 ## Run locally
 
 Requires Python 3.10 or newer.
 
 ```powershell
 python -m pip install -r requirements.txt
-python server.py
+python backend/server.py
 ```
 
 Open [http://127.0.0.1:8765](http://127.0.0.1:8765). FastAPI's interactive endpoint docs are available at [http://127.0.0.1:8765/docs](http://127.0.0.1:8765/docs). Without deployment credentials, the local app stores notes and tasks in JSON under `data/`.
@@ -16,7 +28,7 @@ Open [http://127.0.0.1:8765](http://127.0.0.1:8765). FastAPI's interactive endpo
 When Neon CLI has populated `.env.local`, run the FastAPI app with those variables using:
 
 ```powershell
-python -m dotenv -f .env.local run -- python -m uvicorn api:app --host 127.0.0.1 --port 8765
+python -m dotenv -f .env.local run -- python -m uvicorn --app-dir backend api:app --host 127.0.0.1 --port 8765
 ```
 
 The hosted app reads `DATABASE_URL` from its environment. Google Sign-In must also be configured for each hosted user's notes and tasks to be stored in PostgreSQL; local unauthenticated mode continues to use `data/`.
@@ -45,7 +57,7 @@ Keep the provider key in the server environment, not in source control. With a k
 $env:OPENAI_API_KEY = "your-api-key"
 $env:OPENAI_MODEL = "gpt-4o-mini"
 $env:OPENAI_BASE_URL = "https://api.openai.com/v1"
-python server.py
+python backend/server.py
 ```
 
 When enabled, BOB sends the question and relevant saved note/task excerpts to that provider. Do not store sensitive information unless you have reviewed the provider's data terms. Current-affairs requests use Google News RSS separately and do not rely on the model for live news.
@@ -57,7 +69,7 @@ The included `render.yaml` deploys the FastAPI app and serves the bundled fronte
 1. Create a Render PostgreSQL database and a web service from this repository's `render.yaml`. Use the repository root as the service root directory.
 2. Set `DATABASE_URL` to the database's internal connection URL. Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REDIRECT_URI` in the web service environment; the callback URL must be `https://YOUR-SERVICE.onrender.com/api/auth/callback` and must also be authorized in the Google OAuth client. Since hosted services require Google sign-in, configure these before relying on the service.
 3. Set `OPENAI_API_KEY` to enable LangChain + Chroma answers. It is optional; without it, chat still searches saved content locally. Never put keys in the repository.
-4. Optional reminder delivery: set `RESEND_API_KEY` and `RESEND_FROM_EMAIL` for email, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_PHONE_NUMBER` for SMS, plus `TWILIO_WHATSAPP_FROM` for WhatsApp. Set these only in the host's secret environment. Resend currently lists a free transactional tier (3,000 emails/month, 100/day); Twilio SMS and WhatsApp are usage-priced and may incur charges. Configure and verify the sender/domain in each provider before enabling those channels. Background phone push also requires HTTPS and VAPID keys (`SECONDBRAIN_VAPID_PUBLIC_KEY`, `SECONDBRAIN_VAPID_PRIVATE_KEY`, and `SECONDBRAIN_VAPID_SUBJECT`); generate the pair with `py generate_vapid_keys.py` and keep the private key only in host secrets.
+4. Optional reminder delivery: set `RESEND_API_KEY` and `RESEND_FROM_EMAIL` for email, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_PHONE_NUMBER` for SMS, plus `TWILIO_WHATSAPP_FROM` for WhatsApp. Set these only in the host's secret environment. Resend currently lists a free transactional tier (3,000 emails/month, 100/day); Twilio SMS and WhatsApp are usage-priced and may incur charges. Configure and verify the sender/domain in each provider before enabling those channels. Background phone push also requires HTTPS and VAPID keys (`SECONDBRAIN_VAPID_PUBLIC_KEY`, `SECONDBRAIN_VAPID_PRIVATE_KEY`, and `SECONDBRAIN_VAPID_SUBJECT`); generate the pair with `py scripts/generate_vapid_keys.py` and keep the private key only in host secrets.
 5. Deploy and verify `https://YOUR-SERVICE.onrender.com/health`, Google sign-in, saving a note, and asking the Knowledge chat a question about it.
 
 Render's local filesystem is ephemeral. PostgreSQL persists account notes and tasks; Chroma is a rebuildable retrieval index. Configure durable object storage before relying on uploaded attachments, otherwise local attachment files may be lost during service replacement or restart. The UI is the app in this repository; it is not automatically synchronized with the separate Figma Make prototype.
@@ -101,4 +113,4 @@ The personal/workspace selector separates task categories inside one user's acco
 - Email, SMS, and WhatsApp reminders require Resend/Twilio credentials in the server environment and opt-in in Settings.
 - Optional app file access uses the file picker; BOB does not scan folders.
 - Figma Make remains a separate prototype. The deployable app in this folder is not automatically synchronized with the Figma project.
-- The animated dashboard and sign-in mascot uses the original Figma reference, cropped into `assets/brain-mascot.png`.
+- The animated dashboard and sign-in mascot uses the original Figma reference, cropped into `frontend/assets/brain-mascot.png`.

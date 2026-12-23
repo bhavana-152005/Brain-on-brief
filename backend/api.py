@@ -115,9 +115,10 @@ async def security_headers(request: Request, call_next):
 
 @app.on_event("startup")
 async def initialize_services():
-    oauth_values = [os.environ.get(key) for key in ("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REDIRECT_URI")]
-    if any(oauth_values) and not all(oauth_values):
-        raise RuntimeError("Set GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, and GOOGLE_REDIRECT_URI together.")
+    oauth_keys = ("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REDIRECT_URI")
+    missing = [key for key in oauth_keys if not os.environ.get(key)]
+    if missing and len(missing) < len(oauth_keys):
+        raise RuntimeError(f"Google Sign-In is only partly configured. Missing or empty: {', '.join(missing)}.")
     if (os.environ.get("RENDER") or os.environ.get("REQUIRE_GOOGLE_AUTH") == "1") and not core.google_oauth_enabled():
         raise RuntimeError("Configure Google Sign-In before exposing this service publicly.")
     if core.google_oauth_enabled() and not core.database_enabled():
@@ -650,7 +651,7 @@ async def static_file(asset_path: str):
     if not entry:
         raise HTTPException(status_code=404, detail="Not found.")
     relative, media_type = entry
-    path = (core.ROOT / relative).resolve()
-    if core.ROOT not in path.parents or not path.is_file():
+    path = (core.FRONTEND_DIR / relative).resolve()
+    if core.FRONTEND_DIR not in path.parents or not path.is_file():
         raise HTTPException(status_code=404, detail="Not found.")
     return FileResponse(path, media_type=media_type)

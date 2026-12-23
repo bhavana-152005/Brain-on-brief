@@ -5,5 +5,7 @@ __pycache__
 *.py[cod]
 .env
 .env.*
+.neon
+*.pem
 data
 tests

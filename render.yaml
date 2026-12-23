@@ -1,9 +1,10 @@
 services:
   - type: web
-    name: bob-brain
-    runtime: python
-    buildCommand: pip install -r requirements.txt
-    startCommand: uvicorn api:app --host 0.0.0.0 --port $PORT
+    name: Brain-on-brief
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
     envVars:
       - key: GOOGLE_CLIENT_ID
         sync: false
