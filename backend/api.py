@@ -18,6 +18,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 
 import server as core
@@ -37,7 +38,7 @@ async def api_error_response(_request: Request, error: HTTPException):
 
 
 def account_for(request: Request):
-    protected = core.google_oauth_enabled() or bool(os.environ.get("SECONDBRAIN_ACCESS_TOKEN"))
+    protected = auth_required()
     identity = core.session_identity(request) if protected else None
     if protected and identity is None:
         raise HTTPException(status_code=401, detail="Sign in to continue.")
@@ -66,7 +67,43 @@ def stored_list(loader, account_id, lock):
 
 
 def auth_required():
-    return core.google_oauth_enabled() or bool(os.environ.get("SECONDBRAIN_ACCESS_TOKEN"))
+    return core.accounts_enabled() or bool(os.environ.get("SECONDBRAIN_ACCESS_TOKEN"))
+
+
+def set_session_cookie(response, session):
+    response.set_cookie(
+        "sb_session",
+        session,
+        path="/",
+        httponly=True,
+        secure=core.secure_cookie_enabled(),
+        samesite="lax",
+        max_age=60 * 60 * 24 * 30,
+    )
+
+
+def client_address(request: Request):
+    # Render's edge sets CF-Connecting-IP; elsewhere the header could be forged, so it is ignored.
+    if os.environ.get("RENDER") and request.headers.get("cf-connecting-ip"):
+        return request.headers["cf-connecting-ip"]
+    return request.client.host if request.client else "unknown"
+
+
+def enforce_rate_limit(key, limit, window, message):
+    wait = core.rate_limit_wait(key, limit, window)
+    if wait:
+        minutes = max(1, -(-wait // 60))
+        raise HTTPException(
+            status_code=429,
+            detail=f"{message} Try again in {minutes} minute{'s' if minutes != 1 else ''}.",
+            headers={"Retry-After": str(wait)},
+        )
+
+
+def sign_in_failure(reason):
+    response = RedirectResponse(f"/?signin_error={reason}", status_code=303)
+    response.delete_cookie("sb_oauth_state", path="/api/auth", httponly=True, secure=core.secure_cookie_enabled(), samesite="lax")
+    return response
 
 
 def create_oauth_redirect():
@@ -118,9 +155,12 @@ async def initialize_services():
     oauth_keys = ("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REDIRECT_URI")
     missing = [key for key in oauth_keys if not os.environ.get(key)]
     if missing and len(missing) < len(oauth_keys):
-        raise RuntimeError(f"Google Sign-In is only partly configured. Missing or empty: {', '.join(missing)}.")
-    if (os.environ.get("RENDER") or os.environ.get("REQUIRE_GOOGLE_AUTH") == "1") and not core.google_oauth_enabled():
-        raise RuntimeError("Configure Google Sign-In before exposing this service publicly.")
+        message = f"Google Sign-In is only partly configured. Missing or empty: {', '.join(missing)}."
+        if not core.password_login_enabled():
+            raise RuntimeError(message)
+        logger.warning("%s Continuing with email sign-in only.", message)
+    if (os.environ.get("RENDER") or os.environ.get("REQUIRE_GOOGLE_AUTH") == "1") and not core.accounts_enabled():
+        raise RuntimeError("Set DATABASE_URL to enable accounts before exposing this service publicly.")
     if core.google_oauth_enabled() and not core.database_enabled():
         raise RuntimeError("DATABASE_URL is required when Google Sign-In is enabled.")
     if core.database_enabled():
@@ -157,7 +197,7 @@ async def google_callback(request: Request):
         pending = core.OAUTH_STATES.pop(state, None)
     if (not state or not code or state != core.cookie_value(request, "sb_oauth_state")
             or not pending or pending["expires_at"] <= time.time()):
-        raise HTTPException(status_code=400, detail="Google sign-in expired or could not be verified. Please try again.")
+        return sign_in_failure("expired")
     try:
         token_request = urllib.request.Request(
             "https://oauth2.googleapis.com/token",
@@ -185,26 +225,66 @@ async def google_callback(request: Request):
             reason = "unknown"
         logger.error("Google token exchange failed: HTTP %s, %s", error.code, reason)
         if error.code == 401 or reason == "invalid_client":
-            detail = "Google rejected this app's credentials. The site owner needs to check GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET."
-        else:
-            detail = "Google sign-in could not be completed. Please try again."
-        raise HTTPException(status_code=502, detail=detail) from error
-    except (OSError, ValueError, RuntimeError, urllib.error.URLError, json.JSONDecodeError) as error:
+            logger.error("Check GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET: Google does not accept this pair.")
+            return sign_in_failure("google_unavailable")
+        return sign_in_failure("google_failed")
+    except (OSError, ValueError, RuntimeError, urllib.error.URLError, json.JSONDecodeError):
         logger.exception("Google sign-in failed")
-        raise HTTPException(status_code=502, detail=f"Google sign-in failed: {error}") from error
+        return sign_in_failure("google_failed")
     except ImportError as error:
         raise HTTPException(status_code=500, detail="Install the Google authentication dependency from requirements.txt.") from error
     response = RedirectResponse("/")
-    response.set_cookie(
-        "sb_session",
-        session,
-        path="/",
-        httponly=True,
-        secure=core.secure_cookie_enabled(),
-        samesite="lax",
-        max_age=60 * 60 * 24 * 30,
-    )
+    set_session_cookie(response, session)
     response.delete_cookie("sb_oauth_state", path="/api/auth", httponly=True, secure=core.secure_cookie_enabled(), samesite="lax")
+    return response
+
+
+@app.post("/api/auth/signup", status_code=201)
+async def sign_up(request: Request):
+    if not core.password_login_enabled():
+        raise HTTPException(status_code=404, detail="Email sign-up is not available.")
+    limit_key = ("signup", client_address(request))
+    enforce_rate_limit(limit_key, 10, 3600, "Too many sign-up attempts.")
+    payload = await read_json(request)
+    try:
+        email, password = core.validate_credentials(payload)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    name = payload.get("display_name", "")
+    if not isinstance(name, str) or len(name.strip()) > 60:
+        raise HTTPException(status_code=400, detail="Your name must be at most 60 characters.")
+    core.record_rate_event(limit_key)
+    user_id = await run_in_threadpool(core.create_password_user, email, password, name.strip() or email.split("@")[0])
+    if user_id is None:
+        raise HTTPException(status_code=409, detail="This email already has an account. Sign in instead.")
+    response = JSONResponse({"authenticated": True}, status_code=201)
+    set_session_cookie(response, await run_in_threadpool(core.create_user_session, user_id))
+    return response
+
+
+@app.post("/api/auth/signin")
+async def sign_in(request: Request):
+    if not core.password_login_enabled():
+        raise HTTPException(status_code=404, detail="Email sign-in is not available.")
+    payload = await read_json(request)
+    try:
+        email, password = core.validate_credentials(payload)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    address = client_address(request)
+    limits = (
+        (("signin", address, email), core.LOGIN_MAX_ATTEMPTS),
+        (("signin", address), 40),
+    )
+    for key, limit in limits:
+        enforce_rate_limit(key, limit, core.LOGIN_LOCKOUT_SECONDS, "Too many sign-in attempts.")
+    user_id = await run_in_threadpool(core.authenticate_password_user, email, password)
+    if user_id is None:
+        for key, _limit in limits:
+            core.record_rate_event(key)
+        raise HTTPException(status_code=401, detail="That email or password isn't correct.")
+    response = JSONResponse({"authenticated": True})
+    set_session_cookie(response, await run_in_threadpool(core.create_user_session, user_id))
     return response
 
 
@@ -214,7 +294,10 @@ async def auth_status(request: Request):
     return {
         "required": auth_required(),
         "authenticated": identity is not None if auth_required() else True,
-        "provider": "google" if core.google_oauth_enabled() else "access_code" if auth_required() else "local",
+        "provider": "account" if core.accounts_enabled() else "access_code" if auth_required() else "local",
+        "google": core.google_oauth_enabled(),
+        "password": core.password_login_enabled(),
+        "guest_chat": core.guest_chat_enabled(),
     }
 
 
@@ -262,7 +345,7 @@ async def login(request: Request):
 @app.post("/api/auth/logout")
 async def logout(request: Request):
     token = core.session_cookie(request)
-    if core.google_oauth_enabled() and token:
+    if core.accounts_enabled() and token:
         token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
         with core.db_connect() as connection:
             connection.execute("DELETE FROM bob_sessions WHERE token_hash = %s", (token_hash,))
@@ -276,7 +359,8 @@ async def logout(request: Request):
 
 @app.get("/api/config")
 async def get_config(request: Request):
-    account_for(request)
+    if not core.guest_chat_enabled():
+        account_for(request)
     return {
         "model_enabled": bool(os.environ.get("OPENAI_API_KEY")),
         "push_ready": core.push_ready(),
@@ -289,7 +373,8 @@ async def get_config(request: Request):
 
 @app.get("/api/apps")
 async def get_app_catalog(request: Request):
-    account_for(request)
+    if not core.guest_chat_enabled():
+        account_for(request)
     return {"apps": core.APP_CATALOG}
 
 
@@ -308,7 +393,7 @@ async def get_profile(request: Request):
 async def update_profile(request: Request):
     account_id = account_for(request)
     if not account_id or not core.database_enabled():
-        raise HTTPException(status_code=400, detail="Profile updates require a signed-in Google account.")
+        raise HTTPException(status_code=400, detail="Profile updates require a signed-in account.")
     payload = await read_json(request)
     try:
         profile = core.validate_profile_update(payload, core.load_profile(account_id))
@@ -619,7 +704,12 @@ async def subscribe_push(request: Request):
 
 @app.post("/api/chat")
 async def chat(request: Request):
-    account_id = account_for(request)
+    account_id = core.session_identity(request) if core.guest_chat_enabled() else account_for(request)
+    guest = core.guest_chat_enabled() and account_id is None
+    if guest:
+        for key, limit in ((("guest-chat", client_address(request)), 30), (("guest-chat",), 400)):
+            enforce_rate_limit(key, limit, 600, "Guest chat is busy. Sign in to keep chatting.")
+            core.record_rate_event(key)
     payload = await read_json(request)
     query = payload.get("query")
     space = payload.get("space")
@@ -636,14 +726,15 @@ async def chat(request: Request):
         if core.is_current_affairs_query(query):
             answer, sources = core.search_current_affairs(query)
             return {"answer": answer, "sources": sources, "mode": "Recent headlines · Google News"}
-        notes = stored_list(core.load_notes, account_id, core.NOTES_LOCK)
-        tasks = stored_list(core.load_tasks, account_id, core.TASKS_LOCK)
+        # Guests have no workspace, so nothing saved is ever loaded for them.
+        notes = [] if guest else stored_list(core.load_notes, account_id, core.NOTES_LOCK)
+        tasks = [] if guest else stored_list(core.load_tasks, account_id, core.TASKS_LOCK)
         task_notes = core.task_note_records(tasks)
         matches = core.retrieve(
             query,
             notes + task_notes + core.app_guide_notes_for_query(query),
             space=space,
-            user_id=account_id,
+            user_id="guest" if guest else account_id,
         )
         answer, mode = core.generate_answer(query, matches, history)
         if mode == "Local app guidance":

@@ -12,7 +12,7 @@ scripts/    VAPID key generator
 data/       Local JSON storage and keys (created at runtime, never committed)
 ```
 
-Run the tests with `python -m unittest discover -s tests` (requires `httpx`).
+Run the tests with `python -m unittest discover -s tests` (requires `httpx`). Account tests run only when `TEST_DATABASE_URL` points to a disposable PostgreSQL database.
 
 ## Run locally
 
@@ -31,7 +31,13 @@ When Neon CLI has populated `.env.local`, run the FastAPI app with those variabl
 python -m dotenv -f .env.local run -- python -m uvicorn --app-dir backend api:app --host 127.0.0.1 --port 8765
 ```
 
-The hosted app reads `DATABASE_URL` from its environment. Google Sign-In must also be configured for each hosted user's notes and tasks to be stored in PostgreSQL; local unauthenticated mode continues to use `data/`.
+The hosted app reads `DATABASE_URL` from its environment. Email or Google sign-in must also be enabled for each hosted user's notes and tasks to be stored in PostgreSQL; local unauthenticated mode continues to use `data/`.
+
+## Ways to use BOB
+
+- **Guest chat:** hosted visitors can chat without signing in. Guests cannot save or read notes and tasks, and guest chat is rate limited. Set `ENABLE_GUEST_CHAT=0` to turn it off.
+- **Email and password:** available when `DATABASE_URL` is set on a hosted service. Passwords are stored as salted scrypt hashes. Emails are not verified and there is no password reset yet. Set `ENABLE_PASSWORD_LOGIN=0` to turn it off, or `1` to try it locally.
+- **Google:** optional, and appears when all three `GOOGLE_*` settings are present. A Google account and an email account with the same address stay separate.
 
 ## Demo features and boundaries
 
@@ -67,7 +73,7 @@ When enabled, BOB sends the question and relevant saved note/task excerpts to th
 The included `render.yaml` deploys the FastAPI app and serves the bundled frontend from the same origin, so the browser's `/api/...` requests need no separate CORS or frontend-host configuration.
 
 1. Create a Render PostgreSQL database and a web service from this repository's `render.yaml`. Use the repository root as the service root directory.
-2. Set `DATABASE_URL` to the database's internal connection URL. Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REDIRECT_URI` in the web service environment; the callback URL must be `https://YOUR-SERVICE.onrender.com/api/auth/callback` and must also be authorized in the Google OAuth client. Since hosted services require Google sign-in, configure these before relying on the service.
+2. Set `DATABASE_URL` to the database's internal connection URL. Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REDIRECT_URI` in the web service environment; the callback URL must be `https://YOUR-SERVICE.onrender.com/api/auth/callback` and must also be authorized in the Google OAuth client. The Google settings are optional; `DATABASE_URL` is required.
 3. Set `OPENAI_API_KEY` to enable LangChain + Chroma answers. It is optional; without it, chat still searches saved content locally. Never put keys in the repository.
 4. Optional reminder delivery: set `RESEND_API_KEY` and `RESEND_FROM_EMAIL` for email, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_PHONE_NUMBER` for SMS, plus `TWILIO_WHATSAPP_FROM` for WhatsApp. Set these only in the host's secret environment. Resend currently lists a free transactional tier (3,000 emails/month, 100/day); Twilio SMS and WhatsApp are usage-priced and may incur charges. Configure and verify the sender/domain in each provider before enabling those channels. Background phone push also requires HTTPS and VAPID keys (`SECONDBRAIN_VAPID_PUBLIC_KEY`, `SECONDBRAIN_VAPID_PRIVATE_KEY`, and `SECONDBRAIN_VAPID_SUBJECT`); generate the pair with `py scripts/generate_vapid_keys.py` and keep the private key only in host secrets.
 5. Deploy and verify `https://YOUR-SERVICE.onrender.com/health`, Google sign-in, saving a note, and asking the Knowledge chat a question about it.
@@ -104,7 +110,7 @@ The database schema is created at startup. Existing local JSON data is not autom
 
 ## Privacy and production readiness
 
-Google accounts have isolated PostgreSQL workspaces. Reminder contact email is separate from the Google sign-in email; changing the Google sign-in account is not supported. Email (Resend), SMS (Twilio), and WhatsApp (Twilio) delivery are optional and require provider secrets plus explicit channel preferences. The app does not verify ownership of entered email addresses or phone numbers, so only enter contacts you control and consent to receive reminders. Reminder messages contain task titles, not task notes or attachments. This demo does **not** implement application-level encryption, team invitations, account recovery, or actual write/control integrations with third-party apps. Do not put highly sensitive information in it. Configure RDS backups and review AWS encryption/retention settings before using real customer data.
+Signed-in accounts have isolated PostgreSQL workspaces. Reminder contact email is separate from the Google sign-in email; changing the Google sign-in account is not supported. Email (Resend), SMS (Twilio), and WhatsApp (Twilio) delivery are optional and require provider secrets plus explicit channel preferences. The app does not verify ownership of entered email addresses or phone numbers, so only enter contacts you control and consent to receive reminders. Reminder messages contain task titles, not task notes or attachments. This demo does **not** implement application-level encryption, team invitations, account recovery, or actual write/control integrations with third-party apps. Do not put highly sensitive information in it. Configure RDS backups and review AWS encryption/retention settings before using real customer data.
 
 The personal/workspace selector separates task categories inside one user's account; it is not a shared team workspace. Due dates and reminders are separate: reminders depend on the app/server being available unless a complete push setup is configured.
 

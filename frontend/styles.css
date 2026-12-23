@@ -288,3 +288,13 @@ h1, h2, h3, p { margin-top: 0; }.welcome-row h1, .view-intro h1 { margin: 12px 0
 .message-consent { margin: 12px 0; color: #aaa5b7; }
 .channel-readiness { display: grid; gap: 8px; padding-left: 17px; color: #aaa5b7; font-size: 10px; }
 .channel-readiness li::marker { color: var(--purple-hot); }
+
+.auth-switch { display: block; margin: 12px auto 0; font-size: 11px; }
+.auth-hint { margin: 8px 0 0; color: #aaa6b8; font-size: 11px; line-height: 1.6; }
+.auth-code-form .auth-google-button { margin-top: 20px; }
+#google-login.is-secondary .auth-google-button { margin-top: 14px; border-color: #4a3b66; background: #171425; box-shadow: none; }
+#google-login.is-secondary .auth-secure-note { display: none; }
+.auth-guest-button { display: block; width: 100%; min-height: 44px; margin-top: 12px; border: 1px dashed #5b4880; border-radius: 10px; color: #d9c6ff; background: transparent; font: inherit; font-size: 12px; cursor: pointer; }
+.auth-guest-button:hover { border-color: #a477ff; background: #1a1528; }
+.auth-guest-button:focus-visible, .auth-switch:focus-visible { outline: 2px solid #bd98ff; outline-offset: 3px; }
+.guest-banner { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px; padding: 10px 25px; border-bottom: 1px solid #3a2d55; color: #d5cbe8; background: #181228; font-size: 12px; }

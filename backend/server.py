@@ -49,6 +49,8 @@ CHROMA_LOCKS = {}
 SESSIONS_LOCK = threading.Lock()
 SESSIONS = {}
 LOGIN_ATTEMPTS = {}
+RATE_EVENTS = {}
+RATE_EVENTS_LOCK = threading.Lock()
 OAUTH_STATES = {}
 OAUTH_STATES_LOCK = threading.Lock()
 WORD_RE = re.compile(r"[a-z0-9][a-z0-9'-]*", re.IGNORECASE)
@@ -134,6 +136,46 @@ def google_oauth_enabled():
     return all(os.environ.get(key) for key in ("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REDIRECT_URI"))
 
 
+def password_login_enabled():
+    """Email accounts need a database; they are on for hosted services unless switched off."""
+    setting = os.environ.get("ENABLE_PASSWORD_LOGIN", "")
+    if not database_enabled() or setting == "0":
+        return False
+    return bool(
+        setting == "1" or google_oauth_enabled() or os.environ.get("RENDER")
+        or os.environ.get("REQUIRE_GOOGLE_AUTH") == "1"
+    )
+
+
+def accounts_enabled():
+    return google_oauth_enabled() or password_login_enabled()
+
+
+def guest_chat_enabled():
+    return accounts_enabled() and os.environ.get("ENABLE_GUEST_CHAT", "1") != "0"
+
+
+def rate_limit_wait(key, limit, window):
+    """Return the seconds to wait if key has used its allowance, otherwise 0."""
+    now = time.time()
+    with RATE_EVENTS_LOCK:
+        events = [stamp for stamp in RATE_EVENTS.get(key, []) if stamp > now - window]
+        if events:
+            RATE_EVENTS[key] = events
+        else:
+            RATE_EVENTS.pop(key, None)
+        return max(1, int(events[0] + window - now)) if len(events) >= limit else 0
+
+
+def record_rate_event(key):
+    now = time.time()
+    with RATE_EVENTS_LOCK:
+        if len(RATE_EVENTS) > 5000:
+            for old_key in [name for name, stamps in RATE_EVENTS.items() if stamps[-1] < now - 3600]:
+                RATE_EVENTS.pop(old_key, None)
+        RATE_EVENTS.setdefault(key, []).append(now)
+
+
 def db_connect():
     if not database_enabled():
         raise RuntimeError("DATABASE_URL is required for hosted accounts.")
@@ -163,6 +205,15 @@ def initialize_database():
             ADD COLUMN IF NOT EXISTS messaging_consent BOOLEAN NOT NULL DEFAULT FALSE,
             ADD COLUMN IF NOT EXISTS notification_preferences JSONB NOT NULL
                 DEFAULT '{"push": true, "email": false, "sms": false, "whatsapp": false}'::jsonb
+        """)
+        connection.execute("""
+            ALTER TABLE bob_users
+            ALTER COLUMN google_sub DROP NOT NULL,
+            ADD COLUMN IF NOT EXISTS password_hash TEXT
+        """)
+        connection.execute("""
+            CREATE UNIQUE INDEX IF NOT EXISTS bob_users_password_email
+            ON bob_users (lower(email)) WHERE password_hash IS NOT NULL
         """)
         connection.execute("""
             CREATE TABLE IF NOT EXISTS bob_sessions (
@@ -999,7 +1050,7 @@ def session_identity(request):
     cookie_value = session_cookie(request)
     if not cookie_value:
         return None
-    if google_oauth_enabled():
+    if accounts_enabled():
         token_hash = hashlib.sha256(cookie_value.encode("utf-8")).hexdigest()
         with db_connect() as connection:
             row = connection.execute(
@@ -1026,7 +1077,7 @@ def load_profile(user_id):
         row = connection.execute(
             """
             SELECT email, display_name, notification_email, phone_number,
-                   messaging_consent, notification_preferences
+                   messaging_consent, notification_preferences, google_sub IS NOT NULL
             FROM bob_users WHERE id = %s
             """,
             (user_id,),
@@ -1040,6 +1091,7 @@ def load_profile(user_id):
         "phone_number": row[3],
         "messaging_consent": row[4],
         "notifications": row[5],
+        "sign_in_method": "google" if row[6] else "password",
     }
 
 
@@ -1088,7 +1140,7 @@ def validate_profile_update(payload, current_profile=None):
 
 def save_profile(user_id, profile):
     if not (database_enabled() and user_id):
-        raise RuntimeError("Profile updates require a signed-in Google account and database.")
+        raise RuntimeError("Profile updates require a signed-in account and database.")
     try:
         from psycopg.types.json import Jsonb
     except ImportError as error:
@@ -1239,6 +1291,65 @@ def create_google_user(claims):
             (user_id, google_sub, email, display_name[:60]),
         ).fetchone()
     return row[0]
+
+
+def hash_password(password, salt=None):
+    salt = salt or secrets.token_bytes(16)
+    digest = hashlib.scrypt(password.encode("utf-8"), salt=salt, n=2**14, r=8, p=5, maxmem=64 * 1024 * 1024)
+    return f"scrypt${salt.hex()}${digest.hex()}"
+
+
+def password_matches(password, stored):
+    try:
+        scheme, salt, _digest = stored.split("$")
+        if scheme != "scrypt":
+            return False
+        return hmac.compare_digest(hash_password(password, bytes.fromhex(salt)), stored)
+    except (AttributeError, ValueError):
+        return False
+
+
+# Checked when an email is unknown, so response time does not reveal which emails have accounts.
+PLACEHOLDER_PASSWORD_HASH = hash_password(secrets.token_urlsafe(16))
+
+
+def validate_credentials(payload):
+    email, password = payload.get("email"), payload.get("password")
+    if not isinstance(email, str) or len(email) > 254 or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email.strip()):
+        raise ValueError("Enter a valid email address.")
+    if not isinstance(password, str) or not 8 <= len(password) <= 128:
+        raise ValueError("Your password must be between 8 and 128 characters.")
+    return email.strip().lower(), password
+
+
+def create_password_user(email, password, display_name):
+    """Create an email account. Returns None if the email already has an account."""
+    from psycopg.errors import UniqueViolation
+
+    password_hash = hash_password(password)
+    try:
+        with db_connect() as connection:
+            if connection.execute("SELECT 1 FROM bob_users WHERE lower(email) = %s", (email,)).fetchone():
+                return None
+            return connection.execute(
+                """
+                INSERT INTO bob_users (id, email, display_name, password_hash)
+                VALUES (%s, %s, %s, %s) RETURNING id
+                """,
+                (str(uuid4()), email, display_name[:60], password_hash),
+            ).fetchone()[0]
+    except UniqueViolation:
+        return None
+
+
+def authenticate_password_user(email, password):
+    with db_connect() as connection:
+        row = connection.execute(
+            "SELECT id, password_hash FROM bob_users WHERE lower(email) = %s AND password_hash IS NOT NULL",
+            (email,),
+        ).fetchone()
+    matches = password_matches(password, row[1] if row else PLACEHOLDER_PASSWORD_HASH)
+    return row[0] if row and matches else None
 
 
 def create_user_session(user_id):
@@ -1889,12 +2000,12 @@ def main():
     host = os.environ.get("SECONDBRAIN_HOST", "127.0.0.1")
     port = int(os.environ.get("PORT", os.environ.get("SECONDBRAIN_PORT", "8765")))
     oauth_values = [os.environ.get(key) for key in ("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REDIRECT_URI")]
-    if any(oauth_values) and not all(oauth_values):
+    if any(oauth_values) and not all(oauth_values) and not password_login_enabled():
         raise SystemExit("Set GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, and GOOGLE_REDIRECT_URI together.")
     if google_oauth_enabled() and not database_enabled():
         raise SystemExit("DATABASE_URL is required when Google Sign-In is enabled.")
-    if host not in ("127.0.0.1", "localhost", "::1") and not google_oauth_enabled():
-        raise SystemExit("Google Sign-In and DATABASE_URL are required before binding to a public interface.")
+    if host not in ("127.0.0.1", "localhost", "::1") and not accounts_enabled():
+        raise SystemExit("DATABASE_URL and a sign-in method are required before binding to a public interface.")
     import uvicorn
 
     uvicorn.run("api:app", host=host, port=port, log_level="info")

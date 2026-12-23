@@ -19,6 +19,12 @@ const APP_NOTICE_KEY = 'bob-app-pricing-notices-v1';
 const CHAT_HISTORY_KEY = 'bob-chat-history-v1';
 let activeRecognition = null;
 let authLockoutInterval = null;
+const GUEST_KEY = 'bob-guest-mode';
+const SIGNIN_ERRORS = {
+  google_unavailable: "Google sign-in isn't available right now. Please use another way to sign in.",
+  google_failed: 'Google sign-in could not be completed. Please try again or use another way to sign in.',
+  expired: 'That Google sign-in expired. Please try again.'
+};
 let pendingAppLaunch = null;
 let restoringChatHistory = false;
 const state = {
@@ -40,7 +46,9 @@ const state = {
   contactPhone: '',
   messagingConsent: false,
   notifications: { ...DEFAULT_NOTIFICATIONS },
-  googleAccount: false,
+  hasAccount: false,
+  signInMethod: '',
+  guest: false,
   authRequired: false,
   appearance: loadAppearance(),
   dismissedReminders: readStore(REMINDER_STORE.dismissed, []),
@@ -117,10 +125,17 @@ function saveStore(key, value) {
 }
 
 async function request(path, options) {
+  if (state.guest && !options) {
+    if (path === '/notes') return { notes: [] };
+    if (path === '/tasks') return { tasks: [] };
+  }
   const response = await fetch(`${API}/api${path}`, options);
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const error = new Error(data.error || `Request failed (${response.status})`);
+    const needsAccount = state.guest && response.status === 401;
+    const error = new Error(needsAccount
+      ? 'Sign in or create an account to save notes and tasks.'
+      : data.error || `Request failed (${response.status})`);
     error.status = response.status;
     error.retryAfter = Number(response.headers.get('Retry-After')) || 300;
     throw error;
@@ -199,7 +214,7 @@ function profileSettingsPayload() {
 }
 
 async function persistProfileSettings(profile) {
-  if (state.googleAccount) {
+  if (state.hasAccount) {
     return request('/profile', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -657,9 +672,9 @@ function getChatHistory(threadId) {
 }
 
 function chatHistoryStorageKey(threadId) {
-  const account = state.googleAccount
-    ? `google:${state.profileEmail.toLowerCase()}`
-    : state.authRequired ? 'workspace' : 'local';
+  const account = state.hasAccount
+    ? `${state.signInMethod || 'google'}:${state.profileEmail.toLowerCase()}`
+    : state.guest ? 'guest' : state.authRequired ? 'workspace' : 'local';
   return `${CHAT_HISTORY_KEY}:${account}:${threadId}`;
 }
 
@@ -1405,19 +1420,59 @@ async function initialize() {
     const auth = await request('/auth/status');
     state.authRequired = auth.required;
     document.querySelector('[data-account-menu="logout"]').hidden = !auth.required;
+    if (auth.authenticated) sessionStorage.removeItem(GUEST_KEY);
     if (auth.required && !auth.authenticated) {
-      document.getElementById('google-login').hidden = auth.provider !== 'google';
+      const signinError = new URLSearchParams(window.location.search).get('signin_error');
+      if (signinError) window.history.replaceState(null, '', window.location.pathname);
+      if (auth.guest_chat && !signinError && sessionStorage.getItem(GUEST_KEY) === '1') {
+        await startGuestChat();
+        return;
+      }
+      showAuthFeedback(SIGNIN_ERRORS[signinError] || '');
+      document.getElementById('password-login').hidden = !auth.password;
+      document.getElementById('google-login').hidden = !auth.google;
+      document.getElementById('google-login').classList.toggle('is-secondary', Boolean(auth.password));
+      document.getElementById('guest-chat-button').hidden = !auth.guest_chat;
       document.getElementById('access-code-login').hidden = auth.provider !== 'access_code';
       document.getElementById('auth-screen').hidden = false;
       return;
     }
-    state.googleAccount = auth.provider === 'google';
+    state.hasAccount = auth.provider === 'account';
     document.getElementById('app-shell').hidden = false;
     await loadAppData();
   } catch (error) {
     document.getElementById('app-shell').hidden = false;
     toast(`Can't reach the Second Brain server: ${error.message}. Start it with python server.py.`, true);
   }
+}
+
+async function startGuestChat() {
+  state.guest = true;
+  sessionStorage.setItem(GUEST_KEY, '1');
+  document.getElementById('auth-screen').hidden = true;
+  document.getElementById('app-shell').hidden = false;
+  document.getElementById('guest-banner').hidden = false;
+  document.querySelector('[data-account-menu="logout"]').textContent = 'Sign in';
+  document.getElementById('sync-label').textContent = 'Guest chat';
+  document.getElementById('sync-detail').textContent = 'Notes and tasks need an account';
+  await loadAppData();
+}
+
+function leaveGuestChat() {
+  sessionStorage.removeItem(GUEST_KEY);
+  window.location.reload();
+}
+
+function setSignupMode(signup) {
+  const form = document.getElementById('password-login');
+  form.dataset.mode = signup ? 'signup' : 'signin';
+  document.getElementById('auth-title').textContent = signup ? 'Create your account.' : 'Sign in to BOB.';
+  document.getElementById('signup-name-field').hidden = !signup;
+  document.getElementById('password-hint').hidden = !signup;
+  document.getElementById('login-password').autocomplete = signup ? 'new-password' : 'current-password';
+  document.getElementById('password-submit-label').textContent = signup ? 'Create account' : 'Sign in';
+  document.getElementById('auth-mode-switch').textContent = signup ? 'Already have an account? Sign in' : 'New to BOB? Create an account';
+  showAuthFeedback('');
 }
 
 async function loadAppCatalog() {
@@ -1439,36 +1494,41 @@ async function loadAppData() {
 }
 
 async function loadAccountProfile() {
-  document.getElementById('logout-button').hidden = !state.authRequired;
-  if (!state.googleAccount) {
+  document.getElementById('logout-button').hidden = !state.authRequired || state.guest;
+  if (!state.hasAccount) {
     const contact = readObjectStore(CONTACT_STORE, {});
     state.contactEmail = contact.email || '';
     state.contactPhone = contact.phone || '';
     state.messagingConsent = contact.messagingConsent === true;
     state.notifications = { ...DEFAULT_NOTIFICATIONS, ...readObjectStore(NOTIFICATION_STORE, {}) };
-    document.getElementById('profile-email').textContent = 'Local profile · Google sign-in unchanged';
+    document.getElementById('profile-email').textContent = state.guest ? 'Guest · saved in this browser only' : 'Local profile';
     document.getElementById('profile-description').textContent = 'Set your display name and reminder contacts. Local profile details are saved in this browser.';
-    document.getElementById('settings-account').textContent = 'Your profile is saved in this browser. Google sign-in is unchanged.';
+    document.getElementById('settings-account').textContent = 'Your profile is saved in this browser.';
     renderContactSummary();
     return;
   }
   const profile = await request('/profile');
   state.profileName = (profile.display_name || '').trim().slice(0, 60);
   state.profileEmail = profile.email || '';
+  state.signInMethod = profile.sign_in_method || 'google';
   state.contactEmail = profile.notification_email || '';
   state.contactPhone = profile.phone_number || '';
   state.messagingConsent = profile.messaging_consent === true;
   state.notifications = { ...DEFAULT_NOTIFICATIONS, ...(profile.notifications || {}) };
   renderProfile();
-  document.getElementById('profile-description').textContent = 'Reminder contacts are separate from your Google sign-in email.';
-  document.getElementById('profile-email').textContent = `Google sign-in: ${state.profileEmail}`;
+  document.getElementById('profile-description').textContent = 'Reminder contacts are separate from your sign-in email.';
+  document.getElementById('profile-email').textContent = `Signed in as ${state.profileEmail}`;
   document.getElementById('settings-account').textContent = state.profileEmail
-    ? `Google sign-in: ${state.profileEmail}. Your workspace stays attached to this account.`
+    ? `Signed in as ${state.profileEmail}. Your workspace stays attached to this account.`
     : 'Your signed-in account has a private workspace.';
   renderContactSummary();
 }
 
 async function signOut() {
+  if (state.guest) {
+    leaveGuestChat();
+    return;
+  }
   try {
     await request('/auth/logout', { method: 'POST' });
     window.location.reload();
@@ -1834,6 +1894,36 @@ document.getElementById('access-code-login').addEventListener('submit', async ev
     button.disabled = Boolean(authLockoutInterval);
   }
 });
+document.getElementById('password-login').addEventListener('submit', async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector('button[type="submit"]');
+  const signup = form.dataset.mode === 'signup';
+  const credentials = {
+    email: document.getElementById('login-email').value,
+    password: document.getElementById('login-password').value
+  };
+  if (signup) credentials.display_name = document.getElementById('signup-name').value;
+  button.disabled = true;
+  showAuthFeedback('');
+  try {
+    await request(signup ? '/auth/signup' : '/auth/signin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(credentials)
+    });
+    sessionStorage.removeItem(GUEST_KEY);
+    window.location.reload();
+  } catch (error) {
+    showAuthFeedback(error.message);
+    button.disabled = false;
+  }
+});
+document.getElementById('auth-mode-switch').addEventListener('click', () => {
+  setSignupMode(document.getElementById('password-login').dataset.mode !== 'signup');
+});
+document.getElementById('guest-chat-button').addEventListener('click', startGuestChat);
+document.getElementById('guest-sign-in').addEventListener('click', leaveGuestChat);
 document.getElementById('access-code').addEventListener('input', event => {
   event.target.removeAttribute('aria-invalid');
   showAuthFeedback('');

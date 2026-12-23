@@ -37,6 +37,19 @@
         <span class="auth-card-kicker">WELCOME TO YOUR SECOND BRAIN</span>
         <h2 id="auth-title">Sign in to BOB.</h2>
         <p id="auth-copy">Your projects and notes stay in your private workspace.</p>
+        <form class="auth-code-form" id="password-login" hidden>
+          <div id="signup-name-field" hidden>
+            <label class="field-label" for="signup-name">Your name <span class="field-optional">optional</span></label>
+            <input id="signup-name" type="text" maxlength="60" autocomplete="name">
+          </div>
+          <label class="field-label" for="login-email">Email</label>
+          <input id="login-email" type="email" maxlength="254" autocomplete="email" required>
+          <label class="field-label" for="login-password">Password</label>
+          <input id="login-password" type="password" minlength="8" maxlength="128" autocomplete="current-password" aria-describedby="password-hint" required>
+          <p class="auth-hint" id="password-hint" hidden>At least 8 characters. Keep it safe: passwords can't be reset yet.</p>
+          <button class="primary-button auth-google-button" type="submit"><span id="password-submit-label">Sign in</span> <span>→</span></button>
+          <button class="text-button auth-switch" id="auth-mode-switch" type="button">New to BOB? Create an account</button>
+        </form>
         <div id="google-login" hidden>
           <a class="primary-button auth-google-button" href="/api/auth/google">
             <span class="google-g" aria-hidden="true">G</span> Continue with Google <span>→</span>
@@ -59,6 +72,7 @@
             <span id="auth-lockout-progress"></span>
           </div>
         </section>
+        <button class="auth-guest-button" id="guest-chat-button" type="button" hidden>Chat without signing in <span>→</span></button>
         <div class="auth-separator"><span>PRIVATE BY DESIGN</span></div>
         <p class="auth-privacy">Your saved ideas belong to you. Sign in to open your own space.</p>
       </section>
@@ -123,6 +137,10 @@
             </div>
           </div>
         </header>
+        <div class="guest-banner" id="guest-banner" hidden>
+          <span>You're chatting as a guest. Sign in to save notes, tasks, and reminders.</span>
+          <button class="primary-button" id="guest-sign-in" type="button">Sign in or create account</button>
+        </div>
 
         <div class="content-layout">
           <section class="primary-column">
@@ -328,7 +346,7 @@
         <button class="modal-close" type="button" data-close-modal aria-label="Close">×</button>
         <span class="eyebrow">MAKE BOB YOURS</span>
         <h2>Your contact details.</h2>
-        <p id="profile-description">Edit your profile and reminder destinations. Your Google sign-in email stays unchanged.</p>
+        <p id="profile-description">Edit your profile and reminder destinations. Your sign-in email stays unchanged.</p>
         <label class="field-label" for="profile-name">Your name</label>
         <input id="profile-name" maxlength="60" autocomplete="given-name" placeholder="e.g. Bhavana" required>
         <label class="field-label" for="profile-notification-email">Reminder email</label>

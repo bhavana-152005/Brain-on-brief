@@ -331,7 +331,7 @@ class ApiTests(unittest.TestCase):
             self.assertEqual(login.status_code, 200)
             self.assertEqual(self.client.get("/api/tasks").status_code, 200)
 
-    def test_google_callback_trims_secret_and_explains_rejected_credentials(self):
+    def test_google_callback_trims_secret_and_redirects_when_rejected(self):
         environment = {
             "GOOGLE_CLIENT_ID": "client-id",
             "GOOGLE_CLIENT_SECRET": " client-secret\n",
@@ -346,12 +346,12 @@ class ApiTests(unittest.TestCase):
         ) as urlopen:
             response = self.client.get(
                 "/api/auth/callback?state=state-1&code=code-1", headers={"Cookie": "sb_oauth_state=state-1"},
+                follow_redirects=False,
             )
         sent = urllib.parse.parse_qs(urlopen.call_args.args[0].data.decode("utf-8"))
         self.assertEqual(sent["client_secret"], ["client-secret"])
-        self.assertEqual(response.status_code, 502)
-        self.assertIn("GOOGLE_CLIENT_SECRET", response.json()["error"])
-        self.assertNotIn("client-secret", response.text)
+        self.assertEqual(response.status_code, 303)
+        self.assertEqual(response.headers["location"], "/?signin_error=google_unavailable")
 
     def test_login_lockout_returns_retry_after(self):
         with patch.dict(os.environ, {"SECONDBRAIN_ACCESS_TOKEN": "demo-secret"}):
