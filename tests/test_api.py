@@ -448,12 +448,13 @@ class ApiTests(unittest.TestCase):
                 requests.append((self.path, self.headers["Authorization"], body))
                 if self.path.endswith("/embeddings"):
                     texts = body["input"] if isinstance(body["input"], list) else [body["input"]]
-                    vector = [1.0, 0.0, 0.0]
+                    # Only texts about the demo match the question, so retrieval has one right answer.
+                    vectors = [[1.0, 0.0, 0.0] if "project demo" in text.lower() else [0.0, 1.0, 0.0] for text in texts]
                     if body.get("encoding_format") == "base64":
-                        vector = base64.b64encode(struct.pack("<3f", *vector)).decode("ascii")
+                        vectors = [base64.b64encode(struct.pack("<3f", *vector)).decode("ascii") for vector in vectors]
                     result = {
                         "object": "list", "model": body["model"],
-                        "data": [{"object": "embedding", "index": i, "embedding": vector} for i in range(len(texts))],
+                        "data": [{"object": "embedding", "index": i, "embedding": vector} for i, vector in enumerate(vectors)],
                         "usage": {"prompt_tokens": 1, "total_tokens": 1},
                     }
                 else:
