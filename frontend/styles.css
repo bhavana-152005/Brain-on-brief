@@ -109,12 +109,12 @@ h1, h2, h3, p { margin-top: 0; }.welcome-row h1, .view-intro h1 { margin: 12px 0
 .auth-brand small { display: block; margin-top: 4px; color: #a6a0b7; font: 600 8px 'DM Sans', sans-serif; letter-spacing: .22em; }
 .auth-logo { display: grid; width: 62px; height: 62px; place-items: center; overflow: hidden; border: 1px solid #a477ff66; border-radius: 21px 21px 21px 8px; background: linear-gradient(145deg, #261941, #0d0c17); box-shadow: 0 0 32px #9b64ff40, inset 0 0 22px #9b64ff17; animation: logo-float 5s ease-in-out infinite; }
 .auth-logo img { width: 78px; height: 78px; max-width: none; object-fit: contain; }
-.auth-promise { margin-top: clamp(65px, 12vh, 130px); }
+.auth-promise { margin-top: clamp(30px, 6vh, 70px); }
 .auth-promise .eyebrow { color: #c5a5ff; letter-spacing: .18em; }
 .auth-promise h1 { margin: 20px 0 18px; color: #faf8ff; font: 600 clamp(42px, 6vw, 76px)/1.08 Manrope, sans-serif; letter-spacing: -.055em; }
 .auth-promise h1 em { color: #bd98ff; font-style: normal; text-shadow: 0 0 35px #985aff44; }
 .auth-promise p { max-width: 450px; color: #aaa6bb; font-size: 15px; line-height: 1.8; }
-.auth-footnote { display: flex; align-items: center; gap: 10px; margin-top: clamp(50px, 12vh, 115px); color: #b8b2c7; font-size: 12px; }
+.auth-footnote { display: flex; align-items: center; gap: 10px; margin-top: clamp(14px, 3vh, 32px); color: #b8b2c7; font-size: 12px; }
 .auth-card { position: relative; overflow: hidden; padding: clamp(28px, 5vw, 48px); border: 1px solid #a27bdf38; border-radius: 22px; background: linear-gradient(150deg, #171323ed, #0c0b12f2); box-shadow: 0 25px 90px #0008, 0 0 55px #8755d214; backdrop-filter: blur(16px); transform-style: preserve-3d; transition: transform .4s cubic-bezier(.2,.8,.2,1), box-shadow .4s; animation: card-rise .8s cubic-bezier(.2,.8,.2,1) both; }
 .auth-card:hover, .auth-card:focus-within { transform: perspective(1100px) rotateY(-1.6deg) rotateX(1deg) translateY(-2px); box-shadow: 0 28px 95px #0009, 0 0 65px #8755d21c; }
 .auth-card-glow { position: absolute; top: -90px; right: -70px; width: 230px; height: 230px; border-radius: 50%; background: #9c62ff16; filter: blur(36px); pointer-events: none; }
@@ -186,7 +186,7 @@ h1, h2, h3, p { margin-top: 0; }.welcome-row h1, .view-intro h1 { margin: 12px 0
 .knowledge-chat-form textarea { min-height: 42px; max-height: 130px; flex: 1; resize: vertical; border: 0; outline: 0; background: transparent; color: var(--ink); font-size: 11px; }
 .knowledge-chat-form .primary-button { flex: 0 0 auto; white-space: nowrap; }
 .knowledge-chat-note { padding: 9px 22px 14px; font-size: 9px; }
-.auth-mascot { position: absolute; right: -25px; bottom: 17%; display: grid; width: 280px; height: 245px; place-items: center; perspective: 700px; pointer-events: none; }
+.auth-mascot { position: relative; display: grid; width: 280px; height: 215px; margin: 14px 0 0 -12px; place-items: center; perspective: 700px; pointer-events: none; }
 .auth-mascot::before { position: absolute; inset: 30px; border-radius: 50%; background: radial-gradient(circle, #9f61f52c 0, #6f45b510 48%, transparent 72%); filter: blur(9px); content: ""; }
 .auth-mascot img { position: relative; z-index: 1; width: 195px; height: 195px; object-fit: contain; filter: drop-shadow(0 0 24px #9b64ff75); transform-style: preserve-3d; animation: brain-hover 5s ease-in-out infinite; }
 .auth-brain-ring { position: absolute; width: 168px; height: 65px; border: 1px solid #af89f570; border-radius: 50%; box-shadow: 0 0 18px #a474ff25; transform: rotate(-24deg); animation: auth-ring-turn 15s linear infinite; }
