@@ -283,6 +283,39 @@ function estimateLabel(minutes) {
   return hours ? `${hours}h${remainder ? ` ${remainder}m` : ''}` : `${remainder}m`;
 }
 
+// Suggested tasks stay between these local hours; the rest continue the next day.
+const PLAN_DAY_START_HOUR = 8;
+const PLAN_DAY_END_HOUR = 22;
+
+function assignTimeSlots(plan, { withinDay = false } = {}) {
+  let cursor = new Date();
+  cursor.setMinutes(Math.floor(cursor.getMinutes() / 15) * 15 + 15, 0, 0);
+  const atHour = (date, hour, addDays = 0) =>
+    new Date(date.getFullYear(), date.getMonth(), date.getDate() + addDays, hour);
+  plan.forEach(item => {
+    if (withinDay) {
+      const dayStart = atHour(cursor, PLAN_DAY_START_HOUR);
+      if (cursor < dayStart) cursor = dayStart;
+      const finish = cursor.getTime() + item.duration * 60_000;
+      if (cursor > dayStart && finish > atHour(cursor, PLAN_DAY_END_HOUR).getTime()) {
+        cursor = atHour(cursor, PLAN_DAY_START_HOUR, 1);
+      }
+    }
+    item.start = new Date(cursor);
+    cursor = new Date(cursor.getTime() + item.duration * 60_000);
+    item.end = new Date(cursor);
+  });
+  return plan;
+}
+
+function timeSlotLabel(start, end) {
+  const time = date => date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const day = date => date.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+  const startDay = start.toDateString() === new Date().toDateString() ? '' : `${day(start)}, `;
+  const endDay = end.toDateString() === start.toDateString() ? '' : `${day(end)}, `;
+  return `${startDay}${time(start)}–${endDay}${time(end)}`;
+}
+
 function taskUrgency(task) {
   const base = { low: 0, normal: 20, high: 40, urgent: 60 }[task.priority] || 20;
   if (!task.due_at) return base;
@@ -984,7 +1017,8 @@ function detectChatAction(text) {
 
   const taskPriorityIntent = /\b(?:what should i (?:focus on|do|work on|prioriti[sz]e)|which tasks? should i do first|what(?:'s| is) next|priority order|prioriti[sz]e (?:my )?tasks)\b/i;
   const taskCreationIntent = /^(?:please\s+)?(?:add|create|capture|make|plan)\s+(?:a\s+)?task\b/i;
-  if (!taskCreationIntent.test(text) && taskPriorityIntent.test(text)) {
+  const todoListIntent = /\b(?:(?:suggest|give|show|make|create|plan|organi[sz]e|what(?:'s| is))\b.{0,24}\bto[\s-]?do(?:\s+list|s)?|(?:plan|schedule|organi[sz]e) my (?:day|tasks))(?:\s+(?:for\s+)?(?:today|now|the day|me))?\s*[.!?]*$/i;
+  if (!taskCreationIntent.test(text) && (taskPriorityIntent.test(text) || todoListIntent.test(text))) {
     return { type: 'prioritize' };
   }
 
@@ -1128,12 +1162,20 @@ async function handleChatAction(prompt, action, threadId = 'chat-thread') {
         appendAnswer(message, `There are no open tasks in your ${state.activeDomain} domain to prioritize yet.`, [], 'Task priorities');
         return;
       }
-      const lines = candidates.map((task, index) => {
+      const plan = assignTimeSlots(
+        candidates.map(task => ({ task, duration: task.estimated_minutes || 25 })),
+        { withinDay: true }
+      );
+      const lines = plan.map(({ task, duration, start, end }, index) => {
         const due = task.due_at ? ` · due ${dateTimeLabel(task.due_at)}` : '';
-        const estimate = task.estimated_minutes ? ` · ${estimateLabel(task.estimated_minutes)}` : '';
-        return `${index + 1}. ${task.priority || 'normal'} priority: ${task.title}${due}${estimate}`;
+        const late = task.due_at && end > new Date(task.due_at)
+          ? (new Date(task.due_at) < new Date() ? ' · overdue' : ' · ends after its due time') : '';
+        return `${index + 1}. ${timeSlotLabel(start, end)}: ${task.title} (${task.priority || 'normal'} priority · ${estimateLabel(duration)}${due}${late})`;
       });
-      appendAnswer(message, `Here is your suggested priority order, using task priority and due-time urgency:\n\n${lines.join('\n')}\n\nThis is guidance only; nothing has been rescheduled or changed.`, [], 'Task priorities · urgency and due dates');
+      const defaultNote = candidates.some(task => !task.estimated_minutes) ? ' Tasks without an estimate get 25 minutes.' : '';
+      const replaceNote = candidates.some(task => task.remind_at) ? ' Using these times replaces existing reminders for the listed tasks.' : '';
+      appendAnswer(message, `Here is your suggested to-do list with times, using task priority and due-time urgency:\n\n${lines.join('\n')}\n\nNothing has been changed yet.${defaultNote}${replaceNote}`, [], 'Task priorities · suggested times');
+      addScheduleControls(message, plan);
       return;
     }
     if (action.type === 'plan-time') {
@@ -1155,18 +1197,10 @@ async function handleChatAction(prompt, action, threadId = 'chat-thread') {
         appendAnswer(message, `You have about ${estimateLabel(action.minutes)}. There are no open tasks in your ${state.activeDomain} domain to prioritize yet.`, [], 'Time plan');
         return;
       }
-      let cursor = new Date();
-      cursor.setMinutes(Math.floor(cursor.getMinutes() / 15) * 15 + 15, 0, 0);
-      plan.forEach(item => {
-        item.start = new Date(cursor);
-        cursor = new Date(cursor.getTime() + item.duration * 60_000);
-        item.end = new Date(cursor);
-      });
+      assignTimeSlots(plan);
       const lines = plan.map(({ task, duration, start, end }, index) => {
-        const startLabel = start.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-        const endLabel = end.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
         const due = task.due_at ? ` · due ${dateTimeLabel(task.due_at)}` : '';
-        return `${index + 1}. ${task.priority || 'normal'} priority · ${startLabel}–${endLabel}: ${task.title} (${estimateLabel(duration)}${due})`;
+        return `${index + 1}. ${task.priority || 'normal'} priority · ${timeSlotLabel(start, end)}: ${task.title} (${estimateLabel(duration)}${due})`;
       });
       const reminderNote = plan.some(item => item.task.remind_at)
         ? 'Accepting will replace existing reminders for the listed tasks.'
