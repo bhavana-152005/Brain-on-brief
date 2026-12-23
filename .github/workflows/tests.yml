@@ -38,4 +38,14 @@ jobs:
       - name: Run tests
         env:
           TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
-        run: python -m unittest discover -s tests -v
+        run: |
+          set -o pipefail
+          python -m unittest discover -s tests -v 2>&1 | tee test.log
+      - name: Show failing tests in the run summary
+        if: failure()
+        run: |
+          grep -E -A 40 '^(ERROR|FAIL): ' test.log | head -c 6000 > failures.txt || true
+          python - <<'PY'
+          text = open("failures.txt").read() or "See the log for details."
+          print("::error title=Failing tests::" + text.replace("%", "%25").replace("\r", "").replace("\n", "%0A"))
+          PY
