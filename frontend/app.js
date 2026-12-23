@@ -861,9 +861,25 @@ function addScheduleControls(element, plan) {
   element.querySelector('.message-body').append(controls);
 }
 
-function chooseFemaleVoice(voices) {
-  const femaleNames = /\b(female|woman|samantha|karen|susan|serena|heera|zira|aria|jenny|jane|ava|alloy|nova|shimmer|victoria|tessa|moira|fiona|google uk english female)\b/i;
-  return voices.find(voice => femaleNames.test(`${voice.name} ${voice.voiceURI}`));
+// Real child voices come first; lighter adult voices are pitched up to sound younger.
+const CHILD_VOICES = /\b(microsoft ana|microsoft maisie)\b/i;
+const FEMALE_VOICES = [
+  /\b(jenny|aria|ava|samantha)\b/i,
+  /\b(zira|karen|tessa|moira|fiona|serena|susan|victoria|jane|nova|shimmer|alloy)\b/i,
+  /\b(female|woman|heera)\b/i
+];
+
+function chooseSweetVoice(voices) {
+  const english = voices.filter(voice => /^en\b/i.test(voice.lang.replace('_', '-')));
+  const pool = english.concat(voices.filter(voice => !english.includes(voice)));
+  const find = names => pool.find(voice => names.test(`${voice.name} ${voice.voiceURI}`));
+  const child = find(CHILD_VOICES);
+  if (child) return { voice: child, pitch: 1.1, rate: 0.95, volume: 0.9 };
+  for (const names of FEMALE_VOICES) {
+    const voice = find(names);
+    if (voice) return { voice, pitch: 1.75, rate: 1, volume: 0.8 };
+  }
+  return null;
 }
 
 async function speakReply(text) {
@@ -881,18 +897,22 @@ async function speakReply(text) {
       }, { once: true });
     });
   }
-  const voice = chooseFemaleVoice(voices);
-  if (!voice) {
+  const choice = chooseSweetVoice(voices);
+  if (!choice) {
     toast('No feminine-sounding voice is available on this device. Add one in your system voice settings; BOB will not use a different voice.', true);
     return;
   }
   window.speechSynthesis.cancel();
   const utterance = new SpeechSynthesisUtterance(text);
-  utterance.voice = voice;
-  utterance.lang = voice.lang || navigator.language;
-  utterance.pitch = 1.35;
-  utterance.rate = 0.98;
-  utterance.onerror = event => toast(`Audio playback stopped: ${event.error}.`, true);
+  utterance.voice = choice.voice;
+  utterance.lang = choice.voice.lang || navigator.language;
+  utterance.pitch = choice.pitch;
+  utterance.rate = choice.rate;
+  utterance.volume = choice.volume;
+  utterance.onerror = event => {
+    if (event.error === 'interrupted' || event.error === 'canceled') return;
+    toast(`Audio playback stopped: ${event.error}.`, true);
+  };
   window.speechSynthesis.speak(utterance);
 }
 
