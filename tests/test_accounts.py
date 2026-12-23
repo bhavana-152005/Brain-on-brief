@@ -25,7 +25,7 @@ BASE_ENVIRONMENT = {
     "GOOGLE_REDIRECT_URI": "",
     "SECONDBRAIN_ACCESS_TOKEN": "",
     "OPENAI_API_KEY": "",
-            "GEMINI_API_KEY": "",
+    "GEMINI_API_KEY": "",
     "RENDER": "",
     "REQUIRE_GOOGLE_AUTH": "",
     "ENABLE_PASSWORD_LOGIN": "1",
