@@ -133,6 +133,8 @@ def database_enabled():
 
 
 def google_oauth_enabled():
+    if os.environ.get("ENABLE_GOOGLE_LOGIN") == "0":
+        return False
     return all(os.environ.get(key) for key in ("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REDIRECT_URI"))
 
 

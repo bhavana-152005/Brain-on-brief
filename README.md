@@ -37,7 +37,7 @@ The hosted app reads `DATABASE_URL` from its environment. Email or Google sign-i
 
 - **Guest chat:** hosted visitors can chat without signing in. Guests cannot save or read notes and tasks, and guest chat is rate limited. Set `ENABLE_GUEST_CHAT=0` to turn it off.
 - **Email and password:** available when `DATABASE_URL` is set on a hosted service. Passwords are stored as salted scrypt hashes. Emails are not verified and there is no password reset yet. Set `ENABLE_PASSWORD_LOGIN=0` to turn it off, or `1` to try it locally.
-- **Google:** optional, and appears when all three `GOOGLE_*` settings are present. A Google account and an email account with the same address stay separate.
+- **Google:** optional, and appears when all three `GOOGLE_*` settings are present. Set `ENABLE_GOOGLE_LOGIN=0` to hide it without removing them. A Google account and an email account with the same address stay separate.
 
 ## Demo features and boundaries
 

@@ -70,6 +70,15 @@ class GuestChatTests(unittest.TestCase):
             self.assertEqual(self.client.get(path).status_code, 401, path)
         self.assertEqual(self.client.post("/api/tasks", json={"title": "No"}).status_code, 401)
 
+    def test_google_can_be_hidden_without_removing_its_settings(self):
+        google = {key: "value" for key in ("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REDIRECT_URI")}
+        with patch.dict(os.environ, google):
+            self.assertTrue(self.client.get("/api/auth/status").json()["google"])
+            with patch.dict(os.environ, {"ENABLE_GOOGLE_LOGIN": "0"}):
+                status = self.client.get("/api/auth/status").json()
+                self.assertEqual((status["google"], status["password"], status["guest_chat"]), (False, True, True))
+                self.assertEqual(self.client.get("/api/auth/google", follow_redirects=False).status_code, 404)
+
     def test_guest_chat_is_rate_limited_and_can_be_disabled(self):
         for _ in range(30):
             self.assertEqual(self.client.post("/api/chat", json={"query": "Hello"}).status_code, 200)
