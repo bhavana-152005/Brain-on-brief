@@ -485,7 +485,7 @@ class ApiTests(unittest.TestCase):
             response = self.client.post("/api/chat", json={"query": "When is my project demo?"})
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(response.json()["answer"], "Friday at 4 PM.")
-        self.assertIn("gemini-helium", response.json()["mode"])
+        self.assertIn("gemini-3.5-flash-lite", response.json()["mode"])
         self.assertIn("Project demo", [source["title"] for source in response.json()["sources"]])
         embeddings = [body for path, _, body in requests if path == "/v1beta/openai/embeddings"]
         chats = [body for path, _, body in requests if path == "/v1beta/openai/chat/completions"]

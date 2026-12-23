@@ -387,7 +387,7 @@ def ai_settings():
             "provider": "gemini",
             "api_key": gemini_key,
             "base_url": GEMINI_BASE_URL,
-            "model": os.environ.get("GEMINI_MODEL", "").strip() or "gemini-helium",
+            "model": os.environ.get("GEMINI_MODEL", "").strip() or "gemini-3.5-flash-lite",
             "embedding_model": os.environ.get("GEMINI_EMBEDDING_MODEL", "").strip() or "gemini-embedding-001",
             "embedding_base_url": GEMINI_BASE_URL,
             # Gemini expects plain text; LangChain otherwise sends OpenAI token ids.

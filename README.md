@@ -70,7 +70,7 @@ When enabled, BOB sends the question and relevant saved note/task excerpts to th
 
 ### Using Google Gemini
 
-Set `GEMINI_API_KEY` (from [Google AI Studio](https://aistudio.google.com/apikey)) and leave `OPENAI_API_KEY` empty; if both are set, OpenAI is used. BOB calls Gemini through its OpenAI-compatible endpoint with `gemini-helium` for chat and `gemini-embedding-001` for retrieval. Override these with `GEMINI_MODEL` and `GEMINI_EMBEDDING_MODEL`. Google's free tier is rate limited, and Google uses free-tier content to improve its products, so do not store sensitive information in notes or tasks.
+Set `GEMINI_API_KEY` (from [Google AI Studio](https://aistudio.google.com/apikey)) and leave `OPENAI_API_KEY` empty; if both are set, OpenAI is used. BOB calls Gemini through its OpenAI-compatible endpoint with `gemini-3.5-flash-lite` for chat and `gemini-embedding-001` for retrieval. Override these with `GEMINI_MODEL` and `GEMINI_EMBEDDING_MODEL`. Google's free tier is rate limited, and Google uses free-tier content to improve its products, so do not store sensitive information in notes or tasks.
 
 ## Render deployment
 
