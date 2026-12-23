@@ -1,0 +1,18 @@
+{
+  "name": "BOB — Brain On Brief",
+  "short_name": "BOB",
+  "description": "A calm home for your thoughts, projects, and reminders.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#080811",
+  "theme_color": "#aa7cff",
+  "icons": [
+    {
+      "src": "/assets/brain-mascot.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

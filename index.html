@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#080811">
+    <meta name="description" content="A calm, local-first workspace for your ideas, tasks, and reminders.">
+    <link rel="manifest" href="/manifest.json">
+    <link rel="icon" href="/assets/brain-mascot.png" type="image/png">
+    <title>BOB — Brain On Brief</title>
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <main class="auth-screen" id="auth-screen" hidden>
+      <div class="auth-orbit auth-orbit-one" aria-hidden="true"></div>
+      <div class="auth-orbit auth-orbit-two" aria-hidden="true"></div>
+      <section class="auth-story">
+        <a class="auth-brand" href="/" aria-label="BOB, Brain On Brief">
+          <span class="auth-logo"><img src="/assets/brain-mascot.png" alt=""></span>
+          <span>BOB <small>BRAIN ON BRIEF</small></span>
+        </a>
+        <div class="auth-promise">
+          <span class="eyebrow">YOUR THOUGHTS, IN MOTION</span>
+          <h1>A little more<br><em>room to think.</em></h1>
+          <p>Gather ideas, shape them into steps, and move between your projects without losing your place.</p>
+        </div>
+        <div class="auth-mascot" aria-hidden="true">
+          <span class="auth-brain-ring"></span><span class="auth-brain-ring auth-brain-ring-two"></span>
+          <img src="/assets/brain-mascot.png" alt="">
+          <span class="auth-brain-float auth-float-task">IDEA <b>→</b> PLAN</span>
+          <span class="auth-brain-float auth-float-thought">YOUR NEXT STEP <b>✦</b></span>
+        </div>
+        <div class="auth-footnote"><span class="status-dot"></span> Your personal workspace, ready when you are</div>
+      </section>
+      <section class="auth-card" aria-labelledby="auth-title">
+        <div class="auth-card-glow" aria-hidden="true"></div>
+        <span class="auth-card-kicker">WELCOME TO YOUR SECOND BRAIN</span>
+        <h2 id="auth-title">Sign in to BOB.</h2>
+        <p id="auth-copy">Your projects and notes stay in your private workspace.</p>
+        <div id="google-login" hidden>
+          <a class="primary-button auth-google-button" href="/api/auth/google">
+            <span class="google-g" aria-hidden="true">G</span> Continue with Google <span>→</span>
+          </a>
+          <p class="auth-secure-note">Secure sign-in. BOB never sees your Google password.</p>
+        </div>
+        <form class="auth-code-form" id="access-code-login" hidden>
+          <label class="field-label" for="access-code">Workspace access code</label>
+          <input id="access-code" type="password" autocomplete="current-password" required>
+          <button class="primary-button auth-google-button" type="submit">Continue securely <span>→</span></button>
+        </form>
+        <p class="auth-feedback" id="auth-feedback" role="alert" hidden></p>
+        <section class="auth-lockout" id="auth-lockout" aria-labelledby="auth-lockout-title" aria-live="polite" hidden>
+          <span class="lockout-icon" aria-hidden="true"><span></span></span>
+          <span class="auth-card-kicker">SECURITY PAUSE</span>
+          <h3 id="auth-lockout-title">Workspace temporarily locked.</h3>
+          <p>Too many unsuccessful sign-in attempts. Your workspace will be ready again when the timer ends.</p>
+          <strong class="lockout-countdown" id="auth-lockout-countdown" aria-live="off">05:00</strong>
+          <div class="lockout-meter" role="progressbar" aria-label="Time remaining in sign-in lockout" aria-valuemin="0" aria-valuemax="300" aria-valuenow="300">
+            <span id="auth-lockout-progress"></span>
+          </div>
+        </section>
+        <div class="auth-separator"><span>PRIVATE BY DESIGN</span></div>
+        <p class="auth-privacy">Your saved ideas belong to you. Sign in to open your own space.</p>
+      </section>
+    </main>
+
+    <div class="app-shell" id="app-shell" hidden>
+      <aside class="sidebar">
+        <a class="brand" href="#" aria-label="BOB, Brain On Brief home">
+          <span class="brand-mark"><img src="/assets/brain-mascot.png" alt=""></span>
+          <span class="brand-wordmark"><span class="reverse-b">B</span>OB<small>Brain On Brief</small></span>
+        </a>
+
+        <button class="workspace-switcher" id="workspace-switcher" type="button" aria-label="Switch task domain">
+          <span class="workspace-avatar">B</span>
+          <span class="workspace-copy"><strong id="workspace-name">Personal space</strong><small id="workspace-domain-label">Personal domain</small></span>
+          <span class="chevron" aria-hidden="true">⌄</span>
+        </button>
+        <div class="domain-switcher" role="group" aria-label="Task domain">
+          <button type="button" data-domain="personal" class="selected">Personal</button>
+          <button type="button" data-domain="workspace">Workspace</button>
+        </div>
+
+        <div class="nav-label">WORKSPACE</div>
+        <nav class="main-nav" aria-label="Main navigation">
+          <button class="nav-item active" data-view="home" type="button"><span class="nav-icon">⌂</span> Home <span class="nav-shortcut">⌘ 1</span></button>
+          <button class="nav-item" data-view="tasks" type="button"><span class="nav-icon">☷</span> Tasks <span class="nav-count" id="task-count">0</span></button>
+          <button class="nav-item" data-view="knowledge" type="button"><span class="nav-icon">▤</span> Knowledge</button>
+          <button class="nav-item" data-view="settings" type="button"><span class="nav-icon">⚙</span> Settings</button>
+        </nav>
+
+        <div class="spaces-heading">
+          <span class="nav-label">YOUR SPACES</span>
+          <button class="icon-button add-space" id="add-space" type="button" aria-label="Add a space" title="Add a space">+</button>
+        </div>
+        <div class="space-list" id="space-list">
+          <button class="space-item selected" data-space="All your work" type="button"><span class="space-dot dot-violet"></span> All your work</button>
+          <button class="space-item" data-space="Instagram" type="button"><span class="space-dot dot-coral"></span> Instagram</button>
+          <button class="space-item" data-space="Product studio" type="button"><span class="space-dot dot-blue"></span> Product studio</button>
+          <button class="space-item" data-space="Life & learning" type="button"><span class="space-dot dot-green"></span> Life & learning</button>
+        </div>
+
+        <div class="sidebar-bottom">
+          <div class="sync-status"><span class="status-dot"></span><span><strong id="sync-label">Local brain</strong><small id="sync-detail">Only you can see your notes</small></span></div>
+          <button class="nav-item help-item" type="button" id="help-button"><span class="nav-icon">?</span> How it works</button>
+        </div>
+      </aside>
+
+      <main class="main-content">
+        <header class="topbar">
+          <div class="breadcrumbs"><span>Workspace</span><span class="breadcrumb-divider">/</span><strong id="breadcrumb-current">Home</strong></div>
+          <div class="top-actions">
+            <button class="top-button" id="add-note-top" type="button"><span>＋</span> Add to brain</button>
+            <button class="avatar-button" id="profile-button" type="button" aria-label="Set profile name">B</button>
+            <div class="account-menu-wrap">
+              <button class="account-menu-trigger" id="account-menu-trigger" type="button" aria-label="Account options" aria-haspopup="menu" aria-expanded="false">···</button>
+              <div class="account-menu" id="account-menu" role="menu" hidden>
+                <button type="button" role="menuitem" data-account-menu="profile">Edit profile</button>
+                <button type="button" role="menuitem" data-account-menu="settings">Settings</button>
+                <span class="account-menu-divider"></span>
+                <button class="account-logout" type="button" role="menuitem" data-account-menu="logout" hidden>Log out <span>↗</span></button>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        <div class="content-layout">
+          <section class="primary-column">
+            <div class="welcome-row">
+              <div>
+                <div class="eyebrow"><span class="sparkle">✳</span> <span id="today-date">YOUR SPACE IS READY</span></div>
+                <h1 id="greeting">Hey, <em>there.</em></h1>
+                <p class="welcome-subtitle">A living workspace for every idea, task, and project you want to bring to life.</p>
+              </div>
+              <div class="brain-visual"><span class="brain-ring ring-one" aria-hidden="true"></span><span class="brain-ring ring-two" aria-hidden="true"></span><img class="brain-hero-logo" src="/assets/brain-mascot.png" alt="BOB's purple brain mascot wearing headphones"><span class="brain-float float-task" aria-hidden="true">TASKS <b>03</b></span><span class="brain-float float-thought" aria-hidden="true">IDEAS <b>∞</b></span></div>
+            </div>
+
+            <section class="chat-card" aria-label="Chat with your second brain">
+              <div class="chat-heading">
+                <div class="brain-avatar">✳</div>
+                <div><h2>Talk to your brain</h2><p>Chat, explore an idea, sort a thought, or move a project forward.</p></div>
+                <div class="grounded-badge"><span></span> Grounded in your notes</div>
+              </div>
+              <div class="chat-thread" id="chat-thread" aria-live="polite">
+                <div class="assistant-message welcome-message">
+                  <div class="message-avatar">✳</div>
+                  <div class="message-body">
+                    <p id="welcome-message-text">Hi! I'm BOB — Brain On Brief. We can have a casual chat, explore a curious question, talk through what's on your mind, or organize your next project step.</p>
+                    <div class="suggestions">
+                      <button class="suggestion" type="button" data-prompt="I have 90 minutes available. Suggest a schedule for my tasks.">✧ &nbsp;Suggest a task schedule</button>
+                      <button class="suggestion" type="button" data-prompt="Give me a brain teaser">✳ &nbsp;Give me a brain teaser</button>
+                      <button class="suggestion" type="button" data-prompt="I'm feeling a little overwhelmed; help me sort it out.">♡ &nbsp;Check in with me</button>
+                      <button class="suggestion" type="button" data-prompt="Help me plan my Instagram page">↗ &nbsp;Help me plan my Instagram page</button>
+                      <button class="suggestion" type="button" data-prompt="Let's chat for a bit">☻ &nbsp;Let's just chat</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <form class="composer" id="chat-form">
+                <label class="sr-only" for="chat-input">Message your second brain</label>
+                <textarea id="chat-input" rows="1" placeholder="Ask anything, or tell me what you're working on..." required></textarea>
+                <span class="sr-only" id="voice-status" aria-live="polite"></span>
+                <div class="composer-footer">
+                  <div class="composer-tools">
+                    <button class="composer-tool" id="attach-button" type="button" title="Add notes or files"><span>＋</span> Add context</button>
+                    <button class="composer-tool voice-button" id="voice-input" type="button" aria-label="Dictate a message" title="Dictate a message"><span aria-hidden="true">🎙</span> Dictate</button>
+                    <button class="composer-tool speak-toggle" id="speak-toggle" type="button" aria-pressed="false" title="Toggle automatic spoken replies"><span aria-hidden="true">◖</span> Read replies: off</button>
+                    <input id="file-input" type="file" accept=".txt,.md,.csv,.json,.html,.log" multiple hidden>
+                    <input id="task-file-input" type="file" multiple hidden>
+                    <span class="privacy-note"><span>⌑</span> Chat history stays in this browser</span>
+                  </div>
+                  <button class="send-button" id="send-button" type="submit" aria-label="Send message">↑</button>
+                </div>
+              </form>
+            </section>
+
+            <section class="quick-actions">
+              <div class="section-title-row"><div><h2>Pick up where you left off</h2><p>A few ways to get things moving</p></div><button class="text-button" id="see-all-tasks" type="button">View tasks <span>→</span></button></div>
+              <div class="action-grid">
+                <button class="action-card" id="create-task-action" type="button">
+                  <span class="action-icon icon-task">☷</span><span class="action-copy"><strong>Capture a task</strong><small>Get it out of your head</small></span><span class="action-arrow">↗</span>
+                </button>
+                <button class="action-card" id="open-instagram-action" type="button">
+                  <span class="action-icon icon-instagram">◎</span><span class="action-copy"><strong>Work on Instagram</strong><small>Open your creative space</small></span><span class="action-arrow">↗</span>
+                </button>
+                <button class="action-card" id="add-notes-action" type="button">
+                  <span class="action-icon icon-note">▤</span><span class="action-copy"><strong>Save an idea</strong><small>Notes, plans, or inspiration</small></span><span class="action-arrow">↗</span>
+                </button>
+              </div>
+            </section>
+          </section>
+
+          <aside class="right-column">
+            <section class="focus-card">
+              <div class="panel-heading"><div><span class="panel-kicker">YOUR DAY</span><h2>Keep your focus</h2></div><span class="focus-sun">☼</span></div>
+              <div class="reminder-setup"><div><strong id="push-status">Desktop reminders</strong><small id="push-detail">Sticky alerts while BOB is open</small></div><button id="enable-push" type="button">Enable alerts</button></div>
+              <p class="notification-channel-note" id="notification-channel-note">Email and WhatsApp need a private provider connection.</p>
+              <div class="focus-progress"><span class="progress-label">Today's tasks</span><span id="task-progress-text">0 / 0</span></div>
+              <div class="progress-track"><span id="task-progress-bar"></span></div>
+              <div class="task-preview" id="task-preview"></div>
+              <label class="auto-complete-setting"><input id="auto-complete-parent" type="checkbox"><span><strong>Auto-finish projects</strong><small>When every step is checked. You can always finish a task yourself.</small></span></label>
+              <button class="add-task-inline" id="add-task-inline" type="button"><span>＋</span> Add a task</button>
+            </section>
+
+            <section class="quest-card" aria-labelledby="quest-title">
+              <div class="quest-card-heading"><span class="panel-kicker">YOUR QUEST</span><span class="quest-spark" aria-hidden="true">✦</span></div>
+              <h2 id="quest-title">Your next destination is waiting.</h2>
+              <p id="quest-message">Capture a task to begin your journey.</p>
+              <div class="quest-progress-label"><span>Journey progress</span><strong id="quest-progress-text">0 / 0 tasks</strong></div>
+              <div class="quest-progress-track" role="progressbar" aria-label="Journey progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="quest-progress-bar"></span></div>
+              <div class="quest-stats"><div><strong id="quest-xp">0</strong><span>QUEST XP</span></div><div><strong id="quest-level">LEVEL 1</strong><span>YOUR LEVEL</span></div></div>
+              <p class="quest-score-hint">50 XP per finished task · 10 XP per finished step</p>
+            </section>
+
+            <section class="apps-card">
+              <div class="panel-heading"><div><span class="panel-kicker">YOUR TOOLKIT</span><h2>Jump back in</h2></div><button class="more-button" id="manage-apps-button" type="button" aria-label="Manage app shortcuts" title="Add an app shortcut">···</button></div>
+              <p class="apps-description">Open a tool and keep your momentum.</p>
+              <div class="app-links">
+                <button class="app-link" data-app="canva" type="button"><span class="app-logo canva-logo">C</span><span><strong>Canva</strong><small>Design & create</small></span><span class="external-arrow">↗</span></button>
+                <button class="app-link" data-app="figma" type="button"><span class="app-logo figma-logo">F</span><span><strong>Figma</strong><small>Design & prototype</small></span><span class="external-arrow">↗</span></button>
+                <button class="app-link" data-app="adobe fresco" type="button"><span class="app-logo fresco-logo">F</span><span><strong>Adobe Fresco</strong><small>Draw & paint</small></span><span class="external-arrow">↗</span></button>
+                <button class="app-link" data-app="instagram" type="button"><span class="app-logo insta-logo">◎</span><span><strong>Instagram</strong><small>Social & community</small></span><span class="external-arrow">↗</span></button>
+                <button class="app-link" data-app="notion" type="button"><span class="app-logo notion-logo">N</span><span><strong>Notion</strong><small>Plan & organize</small></span><span class="external-arrow">↗</span></button>
+              </div>
+              <button class="manage-apps" id="add-app-button" type="button">＋ &nbsp;Add a shortcut</button>
+            </section>
+
+            <section class="brain-card">
+              <div class="brain-card-top"><span class="brain-card-icon">✳</span><span class="brain-card-label">YOUR SECOND BRAIN</span></div>
+              <h3>One thought can<br>become <em>your next big thing.</em></h3>
+              <p>Give every project a home. Keep its tasks, notes, and tools connected.</p>
+              <button id="brain-card-add" type="button">Add your first note <span>→</span></button>
+              <div class="brain-card-decoration" aria-hidden="true">✳</div>
+            </section>
+          </aside>
+        </div>
+
+        <section class="alternate-view" id="tasks-view" hidden>
+          <div class="view-intro"><span class="eyebrow">YOUR WORK, UNCLUTTERED</span><h1>Tasks that move <em>you forward.</em></h1><p>Keep the next steps for every part of your life in one calm place.</p></div>
+          <div class="task-page-card"><div class="task-page-header"><div><h2>Projects & tasks</h2><p id="all-task-summary">Nothing on your list yet. That's a nice place to start.</p></div><button class="primary-button" id="add-task-page" type="button">＋ New task</button></div><div class="all-tasks-list" id="all-tasks-list"></div></div>
+        </section>
+        <section class="alternate-view" id="knowledge-view" hidden>
+          <div class="view-intro"><span class="eyebrow">EVERYTHING YOU'VE SAVED</span><h1>Your ideas, <em>within reach.</em></h1><p>Search your notes or add knowledge for your brain to use in answers.</p></div>
+          <div class="knowledge-toolbar"><label class="search-box"><span>⌕</span><input id="knowledge-search" type="search" placeholder="Search notes..."></label><button class="primary-button" id="add-note-page" type="button">＋ Add knowledge</button></div>
+          <section class="knowledge-assistant" aria-labelledby="knowledge-assistant-title">
+            <div class="knowledge-assistant-heading"><span class="panel-kicker">BOB KNOWLEDGE CHAT</span><h2 id="knowledge-assistant-title">Ask, explore, organize.</h2><p>Ask general questions, search your saved brain, or tell BOB to create or update a task.</p></div>
+            <div class="knowledge-assistant-thread" id="knowledge-chat-thread" aria-live="polite">
+              <div class="assistant-message"><span class="assistant-avatar">B</span><div class="message-body"><p>Try “Create a task to plan my launch in Canva” or ask a question. Current-affairs requests show recent headlines with sources.</p></div></div>
+            </div>
+            <form class="knowledge-chat-form" id="knowledge-chat-form">
+              <label class="sr-only" for="knowledge-chat-input">Ask BOB a question or give it a task</label>
+              <textarea id="knowledge-chat-input" rows="2" placeholder="Ask a question or tell BOB what to organize..." required></textarea>
+              <button class="primary-button" id="knowledge-chat-send" type="submit">Ask BOB <span>→</span></button>
+            </form>
+            <p class="knowledge-chat-note">AI answers need an API key. Current headlines are fetched from Google News when requested. App links open in a new tab; BOB does not control third-party apps.</p>
+          </section>
+          <div class="knowledge-grid" id="knowledge-grid"></div>
+          <div class="knowledge-empty" id="knowledge-empty"><span>▤</span><h2>Your brain is ready for its first note</h2><p>Save an idea, upload a file, or add notes from a project. I'll use them to give you more personal answers.</p><button class="primary-button" id="empty-add-note" type="button">＋ Add your first note</button></div>
+        </section>
+        <section class="alternate-view" id="settings-view" hidden>
+          <div class="view-intro"><span class="eyebrow">MAKE THIS SPACE YOURS</span><h1>Your BOB, <em>your rhythm.</em></h1><p>Personalize how your workspace looks and manage your profile.</p></div>
+          <div class="settings-grid">
+            <section class="settings-card">
+              <span class="panel-kicker">APPEARANCE</span><h2>Set the atmosphere.</h2>
+              <label class="field-label" for="theme-choice">Accent palette</label>
+              <select id="theme-choice"><option value="violet">Violet signal</option><option value="rose">Electric rose</option><option value="cyan">Arctic glow</option></select>
+              <label class="field-label" for="background-choice">Background</label>
+              <select id="background-choice"><option value="nebula">Midnight nebula</option><option value="black">Pure black</option><option value="plum">Deep plum</option></select>
+              <label class="settings-check"><input id="motion-choice" type="checkbox"><span><strong>Reduce motion</strong><small>Use calmer transitions and stop decorative movement.</small></span></label>
+            </section>
+            <section class="settings-card">
+              <span class="panel-kicker">YOUR PROFILE</span><h2>Personal details.</h2>
+              <p id="settings-account">Your name is used to personalize your greeting.</p>
+              <p id="settings-contact-summary">Add an email or phone number for task reminders.</p>
+              <button class="primary-button" id="edit-profile-settings" type="button">Edit profile <span>→</span></button>
+            </section>
+            <section class="settings-card">
+              <span class="panel-kicker">REMINDER CHANNELS</span><h2>Choose where BOB can reach you.</h2>
+              <p>Only task titles and scheduled times are sent. Notes and attachments stay in BOB.</p>
+              <ul class="channel-readiness" id="settings-channel-status" aria-live="polite"></ul>
+            </section>
+            <section class="settings-card privacy-settings-card">
+              <span class="panel-kicker">PRIVACY & SECURITY</span><h2>Your information matters.</h2>
+              <p id="security-summary">BOB keeps account workspaces separate. App-level encryption is not enabled; do not store highly sensitive information until encryption is configured.</p>
+              <span class="security-status"><span class="status-dot"></span> Workspace isolation enabled for signed-in accounts</span>
+            </section>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <div class="toast-region" id="toast-region" aria-live="polite"></div>
+    <aside class="sticky-reminders" id="sticky-reminders" aria-label="Scheduled task reminders" aria-live="polite"></aside>
+
+    <dialog class="modal" id="note-modal">
+      <form method="dialog" class="modal-card" id="note-form">
+        <button class="modal-close" type="button" data-close-modal aria-label="Close">×</button>
+        <span class="eyebrow">GROW YOUR SECOND BRAIN</span>
+        <h2>Save it for later.</h2>
+        <p>Keep an idea, a plan, or anything you'd like to find again.</p>
+        <label class="field-label" for="note-title">Title</label><input id="note-title" maxlength="120" placeholder="e.g. Instagram launch ideas" required>
+        <label class="field-label" for="note-space">Space</label><select id="note-space"><option>Personal</option><option>Instagram</option><option>Product studio</option><option>Life & learning</option></select>
+        <label class="field-label" for="note-content">What's on your mind?</label><textarea id="note-content" rows="6" maxlength="20000" placeholder="Add the details you want your brain to remember..." required></textarea>
+        <div class="modal-footer"><span class="modal-hint">Stored locally on this device</span><button class="primary-button" id="save-note-button" type="submit">Save note <span>→</span></button></div>
+      </form>
+    </dialog>
+
+    <dialog class="modal" id="task-modal">
+      <form method="dialog" class="modal-card" id="task-form">
+        <button class="modal-close" type="button" data-close-modal aria-label="Close">×</button>
+        <span class="eyebrow">MAKE IT A NEXT STEP</span>
+        <h2 id="task-modal-title">Capture a task.</h2>
+        <p>Small, clear steps make the big ideas easier to start.</p>
+        <label class="field-label" for="task-title">Main task</label><input id="task-title" maxlength="180" placeholder="e.g. Build my chatbot" required>
+        <label class="field-label" for="task-domain">Domain</label><select id="task-domain"><option value="personal">Personal</option><option value="workspace">Workspace</option></select>
+        <label class="field-label" for="task-space">Add to a space</label><select id="task-space"><option>Personal</option><option>Instagram</option><option>Product studio</option><option>Life & learning</option></select>
+        <label class="field-label" for="task-notes">Notes & details</label><textarea id="task-notes" rows="3" maxlength="20000" placeholder="Capture the thought, requirements, or details to remember..."></textarea>
+        <label class="field-label" for="task-due">Due date and time</label><input id="task-due" type="datetime-local">
+        <label class="field-label" for="task-priority">Priority</label><select id="task-priority"><option value="normal">Normal</option><option value="low">Low</option><option value="high">High</option><option value="urgent">Urgent</option></select>
+        <label class="field-label" for="task-reminder">Schedule a reminder</label><input id="task-reminder" type="datetime-local">
+        <label class="field-label" for="task-estimate">Estimated time <span class="field-optional">(minutes, optional)</span></label><input id="task-estimate" type="number" min="5" max="1440" step="5" placeholder="e.g. 45">
+        <div class="modal-footer"><span class="modal-hint" id="task-modal-hint">Add app-linked subtasks after creating it</span><button class="primary-button" id="task-submit-button" type="submit">Create task <span>→</span></button></div>
+      </form>
+    </dialog>
+
+    <dialog class="modal" id="profile-modal">
+      <form method="dialog" class="modal-card" id="profile-form">
+        <button class="modal-close" type="button" data-close-modal aria-label="Close">×</button>
+        <span class="eyebrow">MAKE BOB YOURS</span>
+        <h2>Your contact details.</h2>
+        <p id="profile-description">Edit your profile and reminder destinations. Your Google sign-in email stays unchanged.</p>
+        <label class="field-label" for="profile-name">Your name</label>
+        <input id="profile-name" maxlength="60" autocomplete="given-name" placeholder="e.g. Bhavana" required>
+        <label class="field-label" for="profile-notification-email">Reminder email</label>
+        <input id="profile-notification-email" type="email" maxlength="254" autocomplete="email" placeholder="you@example.com">
+        <label class="field-label" for="profile-phone-number">Phone number <span class="field-optional">(international format, e.g. +14155550123)</span></label>
+        <input id="profile-phone-number" type="tel" autocomplete="tel" pattern="\+[1-9][0-9]{7,14}" placeholder="+14155550123" title="Use international format, such as +14155550123.">
+        <fieldset class="notification-preferences">
+          <legend class="field-label">Send reminders by</legend>
+          <label><input id="notify-push" type="checkbox"><span>Phone/browser push</span></label>
+          <label><input id="notify-email" type="checkbox"><span>Email</span></label>
+          <label><input id="notify-sms" type="checkbox"><span>SMS text message</span></label>
+          <label><input id="notify-whatsapp" type="checkbox"><span>WhatsApp</span></label>
+        </fieldset>
+        <label class="message-consent"><input id="messaging-consent" type="checkbox"><span>I control this number and consent to task reminders by SMS/WhatsApp. Carrier or provider charges may apply.</span></label>
+        <p class="modal-hint">Email uses Resend (free tier available); SMS and WhatsApp use Twilio and are usage-priced. A channel works only after its provider is configured by the service owner.</p>
+        <div class="modal-footer"><span class="modal-hint" id="profile-email"></span><button class="primary-button" type="submit">Save profile <span>→</span></button></div>
+        <button class="text-button" id="logout-button" type="button" hidden>Sign out</button>
+      </form>
+    </dialog>
+
+    <dialog class="modal" id="subtask-modal">
+      <form method="dialog" class="modal-card" id="subtask-form">
+        <button class="modal-close" type="button" data-close-modal aria-label="Close">×</button>
+        <span class="eyebrow">BREAK IT INTO STEPS</span><h2>Add a subtask.</h2><p>Keep its notes and the app you need right alongside it.</p>
+        <label class="field-label" for="subtask-title">What needs doing?</label><input id="subtask-title" maxlength="180" placeholder="e.g. Create a design in Adobe Fresco" required>
+        <label class="field-label" for="subtask-app">App to open</label><select id="subtask-app"><option value="">No app</option><option>Adobe Fresco</option><option>Canva</option><option>Instagram</option><option>Notion</option><option>Figma</option><option>Custom link</option></select>
+        <label class="field-label" for="subtask-url">App or page URL <span class="field-optional">(optional for listed apps)</span></label><input id="subtask-url" type="url" placeholder="https://...">
+        <label class="field-label" for="subtask-notes">Notes & requirements</label><textarea id="subtask-notes" rows="4" maxlength="20000" placeholder="Add the details, materials, or notes for this step..."></textarea>
+        <div class="modal-footer"><span class="modal-hint">You can check off each step</span><button class="primary-button" type="submit">Add subtask <span>→</span></button></div>
+      </form>
+    </dialog>
+
+    <dialog class="modal" id="file-consent-modal">
+      <form method="dialog" class="modal-card" id="file-consent-form">
+        <button class="modal-close" type="button" data-close-modal aria-label="Close">×</button>
+        <span class="eyebrow">YOU'RE IN CONTROL</span><h2>Choose files for this task.</h2>
+        <p>Second Brain only reads the files you select in the next picker, then stores those selected files with this task on your workspace server. It never scans your folders. Files are optional—you can use notes and subtasks without adding any.</p>
+        <label class="file-consent-check"><input id="file-consent-check" type="checkbox"><span>I want to choose and attach specific files to this task.</span></label>
+        <div class="modal-footer"><span class="modal-hint">Maximum 5 MB per file</span><button class="primary-button" id="confirm-file-selection" type="button" disabled>Choose files <span>→</span></button></div>
+      </form>
+    </dialog>
+
+    <dialog class="modal" id="space-modal">
+      <form method="dialog" class="modal-card" id="space-form">
+        <button class="modal-close" type="button" data-close-modal aria-label="Close">×</button>
+        <span class="eyebrow">MAKE IT YOURS</span><h2>Create a space.</h2><p>Give a project or interest a home of its own.</p>
+        <label class="field-label" for="space-title">Space name</label><input id="space-title" maxlength="40" placeholder="e.g. Garden redesign" required>
+        <div class="modal-footer"><span></span><button class="primary-button" type="submit">Create space <span>→</span></button></div>
+      </form>
+    </dialog>
+
+    <dialog class="modal" id="shortcut-modal">
+      <form method="dialog" class="modal-card" id="shortcut-form">
+        <button class="modal-close" type="button" data-close-modal aria-label="Close">×</button>
+        <span class="eyebrow">YOUR TOOLKIT</span><h2>Add a shortcut.</h2><p>Save a link to a tool or page you use often.</p>
+        <label class="field-label" for="shortcut-name">Name</label><input id="shortcut-name" maxlength="50" placeholder="e.g. Figma" required>
+        <label class="field-label" for="shortcut-url">Website URL</label><input id="shortcut-url" type="url" placeholder="https://..." required>
+        <div class="modal-footer"><span class="modal-hint">Opens in a new browser tab</span><button class="primary-button" type="submit">Add shortcut <span>→</span></button></div>
+      </form>
+    </dialog>
+
+    <dialog class="modal" id="app-launch-modal" aria-labelledby="app-launch-title">
+      <section class="modal-card app-launch-card">
+        <button class="modal-close" type="button" data-close-modal aria-label="Close">×</button>
+        <span class="eyebrow">YOUR TOOLKIT · FIRST VISIT</span>
+        <h2 id="app-launch-title">Open app?</h2>
+        <p class="app-launch-price" id="app-launch-pricing"></p>
+        <a class="app-pricing-link" id="app-pricing-link" href="#" target="_blank" rel="noopener noreferrer">View official plan details ↗</a>
+        <p class="app-launch-note">BOB opens the app in a new tab. It does not sign in or make changes inside your account.</p>
+        <div class="modal-footer">
+          <button class="text-button" type="button" data-close-modal>Not now</button>
+          <button class="primary-button" id="app-launch-confirm" type="button">Open app <span>↗</span></button>
+        </div>
+      </section>
+    </dialog>
+
+    <dialog class="modal help-modal" id="help-modal">
+      <form method="dialog" class="modal-card">
+        <button class="modal-close" type="button" data-close-modal aria-label="Close">×</button>
+        <span class="eyebrow">A CALMER WAY TO GET THINGS DONE</span><h2>How your second brain works.</h2>
+        <div class="help-step"><span>01</span><div><strong>Save the important bits</strong><p>Add notes or import text and markdown files. Everything is stored on this device.</p></div></div>
+        <div class="help-step"><span>02</span><div><strong>Ask, find, connect</strong><p>Questions retrieve relevant notes, tasks, and app guides. Add an OpenAI API key on the server for natural answers grounded in those sources.</p></div></div>
+        <div class="help-step"><span>03</span><div><strong>Move to the right place</strong><p>Create a main task, break it into subtasks, attach notes and app links, then check off each step.</p></div></div>
+        <div class="help-step"><span>04</span><div><strong>Get reminders</strong><p>Choose push, email, SMS, or WhatsApp in Settings. Background phone push needs HTTPS and VAPID keys; email and message delivery need their providers configured.</p></div></div>
+        <p class="help-footnote">For AI answers, set <code>OPENAI_API_KEY</code> on the server. Without a key, BOB uses local keyword retrieval. Current app prices can change; open the official pricing link to confirm.</p>
+      </form>
+    </dialog>
+
+    <script src="app.js"></script>
+  </body>
+</html>
