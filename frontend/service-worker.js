@@ -1,4 +1,4 @@
-const CACHE_NAME = 'second-brain-shell-v10';
+const CACHE_NAME = 'second-brain-shell-v11';
 const APP_SHELL = ['/', '/styles.css', '/app.js', '/manifest.json', '/assets/brain-mascot.png'];
 
 self.addEventListener('install', event => {

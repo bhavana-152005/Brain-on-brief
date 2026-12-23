@@ -317,7 +317,7 @@ function timeSlotLabel(start, end) {
 }
 
 function taskUrgency(task) {
-  const base = { low: 0, normal: 20, high: 40, urgent: 60 }[task.priority] || 20;
+  const base = { low: 0, normal: 20, high: 40, urgent: 60 }[task.priority] ?? 20;
   if (!task.due_at) return base;
   const remaining = new Date(task.due_at).getTime() - Date.now();
   if (remaining <= 0) return base + 100;
