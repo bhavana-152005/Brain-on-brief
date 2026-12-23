@@ -109,6 +109,10 @@ APP_CATALOG = {
 }
 
 
+OPENAI_BASE_URL = "https://api.openai.com/v1"
+GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
+
+
 def load_list(path, label):
     if not path.exists():
         return []
@@ -363,6 +367,35 @@ def words(text):
     return [word.lower() for word in WORD_RE.findall(text)]
 
 
+def ai_settings():
+    """Return the configured AI provider's settings, or None. OpenAI takes precedence over Gemini."""
+    openai_key = os.environ.get("OPENAI_API_KEY", "").strip()
+    if openai_key:
+        base_url = os.environ.get("OPENAI_BASE_URL", OPENAI_BASE_URL).strip().rstrip("/")
+        return {
+            "provider": "openai",
+            "api_key": openai_key,
+            "base_url": base_url,
+            "model": os.environ.get("OPENAI_MODEL", "gpt-4o-mini"),
+            "embedding_model": os.environ.get("OPENAI_EMBEDDING_MODEL", "text-embedding-3-small").strip(),
+            "embedding_base_url": os.environ.get("OPENAI_EMBEDDING_BASE_URL", base_url).strip().rstrip("/"),
+            "embedding_options": {},
+        }
+    gemini_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if gemini_key:
+        return {
+            "provider": "gemini",
+            "api_key": gemini_key,
+            "base_url": GEMINI_BASE_URL,
+            "model": os.environ.get("GEMINI_MODEL", "").strip() or "gemini-helium",
+            "embedding_model": os.environ.get("GEMINI_EMBEDDING_MODEL", "").strip() or "gemini-embedding-001",
+            "embedding_base_url": GEMINI_BASE_URL,
+            # Gemini expects plain text; LangChain otherwise sends OpenAI token ids.
+            "embedding_options": {"check_embedding_ctx_length": False, "chunk_size": 100},
+        }
+    return None
+
+
 def retrieve_with_chroma(query, notes, space=None, limit=4, user_id=None):
     try:
         from langchain_chroma import Chroma
@@ -372,21 +405,20 @@ def retrieve_with_chroma(query, notes, space=None, limit=4, user_id=None):
     except ImportError as error:
         raise RuntimeError("Install the Chroma and LangChain dependencies from requirements.txt to enable vector retrieval.") from error
 
-    api_key = os.environ.get("OPENAI_API_KEY", "").strip()
-    if not api_key:
-        raise RuntimeError("OPENAI_API_KEY is required to enable Chroma vector retrieval.")
+    settings = ai_settings()
+    if settings is None:
+        raise RuntimeError("OPENAI_API_KEY or GEMINI_API_KEY is required to enable Chroma vector retrieval.")
     identity = str(user_id or "local")
     if not isinstance(query, str) or not query.strip():
         return []
     if not isinstance(notes, list):
         notes = []
     limit = max(1, min(int(limit) if isinstance(limit, (int, float)) else 4, 100))
-    embedding_model = os.environ.get("OPENAI_EMBEDDING_MODEL", "text-embedding-3-small").strip()
-    embedding_base_url = os.environ.get(
-        "OPENAI_EMBEDDING_BASE_URL",
-        os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1"),
-    ).strip().rstrip("/")
-    collection_key = hashlib.sha256(identity.encode("utf-8")).hexdigest()[:32]
+    embedding_model = settings["embedding_model"]
+    embedding_base_url = settings["embedding_base_url"]
+    # Vectors from different providers are incompatible, so Gemini gets its own collection.
+    collection_identity = identity if settings["provider"] == "openai" else f"{identity}\0gemini\0{embedding_model}"
+    collection_key = hashlib.sha256(collection_identity.encode("utf-8")).hexdigest()[:32]
     collection = f"bob_{collection_key}"
     store_key = (str(CHROMA_DIR.resolve()), collection_key, embedding_model, embedding_base_url)
     with CHROMA_STORES_LOCK:
@@ -396,8 +428,9 @@ def retrieve_with_chroma(query, notes, space=None, limit=4, user_id=None):
                 collection_name=collection,
                 embedding_function=OpenAIEmbeddings(
                     model=embedding_model,
-                    api_key=os.environ["OPENAI_API_KEY"].strip(),
+                    api_key=settings["api_key"],
                     base_url=embedding_base_url,
+                    **settings["embedding_options"],
                 ),
                 persist_directory=str(CHROMA_DIR / collection_key),
             )
@@ -501,7 +534,7 @@ def close_chroma_stores():
 
 
 def retrieve(query, notes, space=None, limit=4, user_id=None):
-    if os.environ.get("OPENAI_API_KEY", "").strip():
+    if ai_settings():
         return retrieve_with_chroma(query, notes, space=space, limit=limit, user_id=user_id)
     query_words = set(words(query))
     if not query_words:
@@ -724,8 +757,8 @@ def search_current_affairs(query):
 
 
 def generate_answer(query, matches, history=None):
-    api_key = os.environ.get("OPENAI_API_KEY", "").strip()
-    if not api_key:
+    settings = ai_settings()
+    if settings is None:
         conversation_answer = local_conversation_answer(query, history)
         if conversation_answer:
             return conversation_answer, "Local BOB conversation"
@@ -734,8 +767,7 @@ def generate_answer(query, matches, history=None):
             return app_answer, "Local app guidance"
         return fallback_answer(query, matches), "Local note retrieval"
 
-    base_url = os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1").strip().rstrip("/")
-    model = os.environ.get("OPENAI_MODEL", "gpt-4o-mini")
+    model = settings["model"]
     try:
         timeout = float(os.environ.get("OPENAI_TIMEOUT_SECONDS", "35"))
         if timeout <= 0:
@@ -791,8 +823,8 @@ def generate_answer(query, matches, history=None):
     try:
         chain = prompt | ChatOpenAI(
             model=model,
-            api_key=api_key,
-            base_url=base_url,
+            api_key=settings["api_key"],
+            base_url=settings["base_url"],
             temperature=0.3,
             timeout=timeout,
         )
@@ -1525,7 +1557,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             try:
                 self.send_json(200, {
-                    "model_enabled": bool(os.environ.get("OPENAI_API_KEY")),
+                    "model_enabled": ai_settings() is not None,
                     "push_ready": push_ready(),
                     "vapid_public_key": vapid_public_key(),
                     "email_ready": email_ready(),

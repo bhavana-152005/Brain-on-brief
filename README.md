@@ -68,13 +68,17 @@ python backend/server.py
 
 When enabled, BOB sends the question and relevant saved note/task excerpts to that provider. Do not store sensitive information unless you have reviewed the provider's data terms. Current-affairs requests use Google News RSS separately and do not rely on the model for live news.
 
+### Using Google Gemini
+
+Set `GEMINI_API_KEY` (from [Google AI Studio](https://aistudio.google.com/apikey)) and leave `OPENAI_API_KEY` empty; if both are set, OpenAI is used. BOB calls Gemini through its OpenAI-compatible endpoint with `gemini-helium` for chat and `gemini-embedding-001` for retrieval. Override these with `GEMINI_MODEL` and `GEMINI_EMBEDDING_MODEL`. Google's free tier is rate limited, and Google uses free-tier content to improve its products, so do not store sensitive information in notes or tasks.
+
 ## Render deployment
 
 The included `render.yaml` deploys the FastAPI app and serves the bundled frontend from the same origin, so the browser's `/api/...` requests need no separate CORS or frontend-host configuration.
 
 1. Create a Render PostgreSQL database and a web service from this repository's `render.yaml`. Use the repository root as the service root directory.
 2. Set `DATABASE_URL` to the database's internal connection URL. Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REDIRECT_URI` in the web service environment; the callback URL must be `https://YOUR-SERVICE.onrender.com/api/auth/callback` and must also be authorized in the Google OAuth client. The Google settings are optional; `DATABASE_URL` is required.
-3. Set `OPENAI_API_KEY` to enable LangChain + Chroma answers. It is optional; without it, chat still searches saved content locally. Never put keys in the repository.
+3. Set `GEMINI_API_KEY` or `OPENAI_API_KEY` to enable LangChain + Chroma answers. It is optional; without it, chat still searches saved content locally. Never put keys in the repository.
 4. Optional reminder delivery: set `RESEND_API_KEY` and `RESEND_FROM_EMAIL` for email, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_PHONE_NUMBER` for SMS, plus `TWILIO_WHATSAPP_FROM` for WhatsApp. Set these only in the host's secret environment. Resend currently lists a free transactional tier (3,000 emails/month, 100/day); Twilio SMS and WhatsApp are usage-priced and may incur charges. Configure and verify the sender/domain in each provider before enabling those channels. Background phone push also requires HTTPS and VAPID keys (`SECONDBRAIN_VAPID_PUBLIC_KEY`, `SECONDBRAIN_VAPID_PRIVATE_KEY`, and `SECONDBRAIN_VAPID_SUBJECT`); generate the pair with `py scripts/generate_vapid_keys.py` and keep the private key only in host secrets.
 5. Deploy and verify `https://YOUR-SERVICE.onrender.com/health`, Google sign-in, saving a note, and asking the Knowledge chat a question about it.
 

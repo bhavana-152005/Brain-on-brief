@@ -362,7 +362,7 @@ async def get_config(request: Request):
     if not core.guest_chat_enabled():
         account_for(request)
     return {
-        "model_enabled": bool(os.environ.get("OPENAI_API_KEY")),
+        "model_enabled": core.ai_settings() is not None,
         "push_ready": core.push_ready(),
         "vapid_public_key": core.vapid_public_key(),
         "email_ready": core.email_ready(),

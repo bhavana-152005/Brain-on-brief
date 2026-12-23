@@ -1,13 +1,17 @@
 import base64
 import io
+import json
 import os
+import struct
 import sys
 import tempfile
+import threading
 import time
 import unittest
 import urllib.error
 import urllib.parse
 from datetime import datetime, timedelta, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -48,6 +52,7 @@ class ApiTests(unittest.TestCase):
             "GOOGLE_REDIRECT_URI": "",
             "SECONDBRAIN_ACCESS_TOKEN": "",
             "OPENAI_API_KEY": "",
+            "GEMINI_API_KEY": "",
             "RENDER": "",
             "REQUIRE_GOOGLE_AUTH": "",
             "AWS_S3_BUCKET": "",
@@ -430,6 +435,73 @@ class ApiTests(unittest.TestCase):
         with patch.dict(os.environ, {"OPENAI_API_KEY": ""}):
             with self.assertRaisesRegex(RuntimeError, "OPENAI_API_KEY"):
                 core.retrieve_with_chroma("launch", [])
+
+    def test_gemini_chat_sends_text_embeddings_and_grounded_prompt(self):
+        requests = []
+
+        class FakeGemini(BaseHTTPRequestHandler):
+            def log_message(self, *_args):
+                pass
+
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                requests.append((self.path, self.headers["Authorization"], body))
+                if self.path.endswith("/embeddings"):
+                    texts = body["input"] if isinstance(body["input"], list) else [body["input"]]
+                    vector = [1.0, 0.0, 0.0]
+                    if body.get("encoding_format") == "base64":
+                        vector = base64.b64encode(struct.pack("<3f", *vector)).decode("ascii")
+                    result = {
+                        "object": "list", "model": body["model"],
+                        "data": [{"object": "embedding", "index": i, "embedding": vector} for i in range(len(texts))],
+                        "usage": {"prompt_tokens": 1, "total_tokens": 1},
+                    }
+                else:
+                    result = {
+                        "id": "chat-1", "object": "chat.completion", "created": 0, "model": body["model"],
+                        "choices": [{"index": 0, "finish_reason": "stop",
+                                     "message": {"role": "assistant", "content": "Friday at 4 PM."}}],
+                        "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
+                    }
+                content = json.dumps(result).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(content)))
+                self.end_headers()
+                self.wfile.write(content)
+
+        provider = ThreadingHTTPServer(("127.0.0.1", 0), FakeGemini)
+        threading.Thread(target=provider.serve_forever, daemon=True).start()
+        self.addCleanup(provider.server_close)
+        self.addCleanup(provider.shutdown)
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "gemini-test"}), patch.object(
+            core, "GEMINI_BASE_URL", f"http://127.0.0.1:{provider.server_port}/v1beta/openai"
+        ):
+            self.assertTrue(self.client.get("/api/config").json()["model_enabled"])
+            saved = self.client.post("/api/notes", json={
+                "title": "Project demo", "content": "The project demo is on Friday at 4 PM.", "space": "Personal",
+            })
+            self.assertEqual(saved.status_code, 201)
+            response = self.client.post("/api/chat", json={"query": "When is my project demo?"})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["answer"], "Friday at 4 PM.")
+        self.assertIn("gemini-helium", response.json()["mode"])
+        self.assertIn("Project demo", [source["title"] for source in response.json()["sources"]])
+        embeddings = [body for path, _, body in requests if path == "/v1beta/openai/embeddings"]
+        chats = [body for path, _, body in requests if path == "/v1beta/openai/chat/completions"]
+        self.assertEqual(len(embeddings) + len(chats), len(requests))
+        self.assertEqual({key for _, key, _ in requests}, {"Bearer gemini-test"})
+        for body in embeddings:
+            self.assertEqual(body["model"], "gemini-embedding-001")
+            texts = body["input"] if isinstance(body["input"], list) else [body["input"]]
+            self.assertTrue(all(isinstance(text, str) for text in texts))
+        self.assertEqual(len(chats), 1)
+        self.assertIn("Friday at 4 PM", chats[0]["messages"][-1]["content"])
+
+    def test_openai_key_takes_precedence_over_gemini(self):
+        with patch.dict(os.environ, {"OPENAI_API_KEY": "openai-test", "GEMINI_API_KEY": "gemini-test"}):
+            self.assertEqual(core.ai_settings()["provider"], "openai")
+            self.assertEqual(core.ai_settings()["api_key"], "openai-test")
 
 
 if __name__ == "__main__":
